@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "faith",
+      "title": "الإيمان والنية",
+      "icon": "heart-handshake",
+      "hadiths": [
+        {
+          "id": "actions-intentions",
+          "category": "النية",
+          "text": "إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى.",
+          "narrator": "عمر بن الخطاب",
+          "sources": [{ "collection": "صحيح البخاري", "number": "1" }, { "collection": "صحيح مسلم", "number": "1907" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-01.jpg"
+        },
+        {
+          "id": "love-for-brother",
+          "category": "الأخوة",
+          "text": "لا يؤمن أحدكم حتى يحب لأخيه ما يحب لنفسه.",
+          "narrator": "أنس بن مالك",
+          "sources": [{ "collection": "صحيح البخاري", "number": "13" }, { "collection": "صحيح مسلم", "number": "45" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-03.jpg"
+        },
+        {
+          "id": "good-speech",
+          "category": "حفظ اللسان",
+          "text": "من كان يؤمن بالله واليوم الآخر فليقل خيرًا أو ليصمت.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح البخاري", "number": "6018" }, { "collection": "صحيح مسلم", "number": "47" }],
+          "grade": "متفق عليه"
+        },
+        {
+          "id": "love-meeting-god",
+          "category": "الإيمان",
+          "text": "من أحب لقاء الله أحب الله لقاءه.",
+          "narrator": "أبو موسى الأشعري",
+          "sources": [{ "collection": "صحيح البخاري", "number": "6508" }, { "collection": "صحيح مسلم", "number": "2683" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-02.jpg"
+        },
+        {
+          "id": "complete-faith",
+          "category": "الإيمان",
+          "text": "من أعطى لله، ومنع لله، وأحب لله، وأبغض لله، وأنكح لله، فقد استكمل إيمانه.",
+          "narrator": "معاذ بن أنس",
+          "sources": [{ "collection": "جامع الترمذي", "number": "2521" }],
+          "grade": "حسن"
+        }
+      ]
+    },
+    {
+      "id": "character",
+      "title": "الأخلاق والمعاملة",
+      "icon": "users-round",
+      "hadiths": [
+        {
+          "id": "taqwa-character",
+          "category": "التقوى وحسن الخلق",
+          "text": "اتق الله حيثما كنت، وأتبع السيئة الحسنة تمحها، وخالق الناس بخلق حسن.",
+          "narrator": "أبو ذر جندب بن جنادة",
+          "sources": [{ "collection": "جامع الترمذي", "number": "1987" }],
+          "grade": "حسن صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-01.jpg"
+        },
+        {
+          "id": "muslim-safety",
+          "category": "حفظ الحقوق",
+          "text": "المسلم من سلم المسلمون من لسانه ويده، والمهاجر من هجر ما نهى الله عنه.",
+          "narrator": "عبد الله بن عمرو",
+          "sources": [{ "collection": "صحيح البخاري", "number": "10" }, { "collection": "صحيح مسلم", "number": "40" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-03.jpg"
+        },
+        {
+          "id": "brother-not-oppress",
+          "category": "الأخوة",
+          "text": "المسلم أخو المسلم، لا يظلمه ولا يسلمه.",
+          "narrator": "عبد الله بن عمر",
+          "sources": [{ "collection": "صحيح البخاري", "number": "2442" }, { "collection": "صحيح مسلم", "number": "2580" }],
+          "grade": "متفق عليه"
+        },
+        {
+          "id": "mercy",
+          "category": "الرحمة",
+          "text": "الراحمون يرحمهم الرحمن، ارحموا من في الأرض يرحمكم من في السماء.",
+          "narrator": "عبد الله بن عمرو",
+          "sources": [{ "collection": "جامع الترمذي", "number": "1924" }, { "collection": "سنن أبي داود", "number": "4941" }],
+          "grade": "حسن صحيح"
+        },
+        {
+          "id": "smile-charity",
+          "category": "الإحسان",
+          "text": "تبسمك في وجه أخيك لك صدقة.",
+          "narrator": "أبو ذر",
+          "sources": [{ "collection": "جامع الترمذي", "number": "1956" }],
+          "grade": "حسن"
+        },
+        {
+          "id": "best-character",
+          "category": "حسن الخلق",
+          "text": "ما من شيء أثقل في ميزان المؤمن يوم القيامة من حسن الخلق.",
+          "narrator": "أبو الدرداء",
+          "sources": [{ "collection": "جامع الترمذي", "number": "2002" }, { "collection": "سنن أبي داود", "number": "4799" }],
+          "grade": "حسن صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-05.jpg"
+        }
+      ]
+    },
+    {
+      "id": "worship",
+      "title": "العبادة والذكر",
+      "icon": "sparkles",
+      "hadiths": [
+        {
+          "id": "light-words",
+          "category": "الذكر",
+          "text": "كلمتان خفيفتان على اللسان، ثقيلتان في الميزان، حبيبتان إلى الرحمن: سبحان الله وبحمده، سبحان الله العظيم.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح البخاري", "number": "6406" }, { "collection": "صحيح مسلم", "number": "2694" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-03.jpg"
+        },
+        {
+          "id": "learn-quran",
+          "category": "القرآن الكريم",
+          "text": "خيركم من تعلم القرآن وعلمه.",
+          "narrator": "عثمان بن عفان",
+          "sources": [{ "collection": "صحيح البخاري", "number": "5027" }],
+          "grade": "صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-02.jpg"
+        },
+        {
+          "id": "mosque-greeting",
+          "category": "الصلاة",
+          "text": "إذا دخل أحدكم المسجد فلا يجلس حتى يصلي ركعتين.",
+          "narrator": "أبو قتادة الحارث بن ربعي",
+          "sources": [{ "collection": "صحيح البخاري", "number": "444" }, { "collection": "صحيح مسلم", "number": "714" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-02.jpg"
+        },
+        {
+          "id": "night-prayer",
+          "category": "قيام الليل",
+          "text": "ينزل ربنا تبارك وتعالى كل ليلة إلى السماء الدنيا حين يبقى ثلث الليل الآخر، فيقول: من يدعوني فأستجيب له، من يسألني فأعطيه، من يستغفرني فأغفر له.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح البخاري", "number": "1145" }, { "collection": "صحيح مسلم", "number": "758" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-01.jpg"
+        },
+        {
+          "id": "prayer-for-brother",
+          "category": "الدعاء",
+          "text": "دعوة المرء المسلم لأخيه بظهر الغيب مستجابة، عند رأسه ملك موكل، كلما دعا لأخيه بخير قال الملك الموكل به: آمين، ولك بمثل.",
+          "narrator": "أم الدرداء",
+          "sources": [{ "collection": "صحيح مسلم", "number": "2732" }],
+          "grade": "صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-05.jpg"
+        }
+      ]
+    },
+    {
+      "id": "knowledge-strength",
+      "title": "العلم والقوة والصبر",
+      "icon": "book-open-check",
+      "hadiths": [
+        {
+          "id": "strong-believer",
+          "category": "القوة والعزيمة",
+          "text": "المؤمن القوي خير وأحب إلى الله من المؤمن الضعيف، وفي كل خير. احرص على ما ينفعك، واستعن بالله ولا تعجز.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح مسلم", "number": "2664" }],
+          "grade": "صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-01.jpg"
+        },
+        {
+          "id": "seek-knowledge",
+          "category": "طلب العلم",
+          "text": "من سلك طريقًا يلتمس فيه علمًا سهل الله له به طريقًا إلى الجنة.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح مسلم", "number": "2699" }],
+          "grade": "صحيح"
+        },
+        {
+          "id": "ease-matters",
+          "category": "الرفق والتعليم",
+          "text": "يسروا ولا تعسروا، وبشروا ولا تنفروا.",
+          "narrator": "أنس بن مالك",
+          "sources": [{ "collection": "صحيح البخاري", "number": "69" }, { "collection": "صحيح مسلم", "number": "1732" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-03.jpg"
+        },
+        {
+          "id": "leave-what-not-concern",
+          "category": "الحكمة",
+          "text": "من حسن إسلام المرء تركه ما لا يعنيه.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "جامع الترمذي", "number": "2317" }],
+          "grade": "حسن",
+          "sourceImage": "/static/hadith-images/sources/board-02.jpg"
+        },
+        {
+          "id": "do-not-get-angry",
+          "category": "ضبط النفس",
+          "text": "جاء رجل إلى النبي صلى الله عليه وسلم فقال: أوصني. قال: لا تغضب. فردد مرارًا، قال: لا تغضب.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح البخاري", "number": "6116" }],
+          "grade": "صحيح"
+        },
+        {
+          "id": "real-strength",
+          "category": "ضبط النفس",
+          "text": "ليس الشديد بالصرعة، إنما الشديد الذي يملك نفسه عند الغضب.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح البخاري", "number": "6114" }, { "collection": "صحيح مسلم", "number": "2609" }],
+          "grade": "متفق عليه",
+          "sourceImage": "/static/hadith-images/sources/board-04.jpg"
+        },
+        {
+          "id": "believers-building",
+          "category": "التعاون",
+          "text": "المؤمن للمؤمن كالبنيان يشد بعضه بعضًا.",
+          "narrator": "أبو موسى الأشعري",
+          "sources": [{ "collection": "صحيح البخاري", "number": "481" }, { "collection": "صحيح مسلم", "number": "2585" }],
+          "grade": "متفق عليه"
+        },
+        {
+          "id": "bankrupt-person",
+          "category": "رد المظالم",
+          "text": "أتدرون ما المفلس؟ إن المفلس من أمتي من يأتي يوم القيامة بصلاة وصيام وزكاة، ويأتي قد شتم هذا، وقذف هذا، وأكل مال هذا، وسفك دم هذا، وضرب هذا، فيعطى هذا من حسناته وهذا من حسناته، فإن فنيت حسناته قبل أن يقضى ما عليه أخذ من خطاياهم فطرحت عليه، ثم طرح في النار.",
+          "narrator": "أبو هريرة",
+          "sources": [{ "collection": "صحيح مسلم", "number": "2581" }],
+          "grade": "صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-01.jpg"
+        },
+        {
+          "id": "pride-atom",
+          "category": "التواضع",
+          "text": "لا يدخل الجنة من كان في قلبه مثقال ذرة من كبر.",
+          "narrator": "عبد الله بن مسعود",
+          "sources": [{ "collection": "صحيح مسلم", "number": "91" }],
+          "grade": "صحيح",
+          "sourceImage": "/static/hadith-images/sources/board-01.jpg"
+        },
+        {
+          "id": "ihsan-everything",
+          "category": "الإحسان",
+          "text": "إن الله كتب الإحسان على كل شيء.",
+          "narrator": "شداد بن أوس",
+          "sources": [{ "collection": "صحيح مسلم", "number": "1955" }],
+          "grade": "صحيح"
+        }
+      ]
+    }
+  ]
+}

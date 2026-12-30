@@ -1,0 +1,11 @@
+.ideas-list { display:grid; gap:11px; }
+.idea-card { padding:13px; }
+.idea-card.pinned { border-color:color-mix(in srgb,var(--gold) 50%,var(--line)); }
+.idea-card-head { display:flex; align-items:center; gap:7px; color:var(--gold); }
+.idea-card-head small { margin-right:auto; color:var(--muted); font-size:9px; }
+.idea-title { min-height:38px !important; margin:7px 0; padding:3px 0 !important; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; font:700 18px 'Amiri',serif; }
+.idea-card textarea { min-height:92px; padding:9px 11px; border-radius:12px; font-size:12px; }
+.idea-attachments { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; margin-top:10px; }
+.idea-attachments a { display:block; aspect-ratio:1; overflow:hidden; border:1px solid var(--line); border-radius:8px; background:var(--input-bg); }
+.idea-attachments img { width:100%; height:100%; object-fit:cover; }
+.idea-pin { margin-top:7px; padding:6px 0; display:inline-flex; align-items:center; gap:5px; border:0; color:var(--muted); background:transparent; font-size:10px; }

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="obsidian">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1b2b">
+  <meta name="msapplication-TileColor" content="#0b1b2b">
+  <meta name="description" content="رفيق يومي للذكر والدعاء والتأمل">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/app-icons/favicon-32.png" type="image/png">
+  <link rel="apple-touch-icon" href="/static/app-icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/global.css">
+  <link rel="stylesheet" href="/static/css/home.css">
+  <link rel="stylesheet" href="/static/css/quran-favorites.css">
+  <link rel="stylesheet" href="/static/css/dhikr.css">
+  <link rel="stylesheet" href="/static/css/dua.css">
+  <link rel="stylesheet" href="/static/css/challenges.css">
+  <link rel="stylesheet" href="/static/css/reflections.css">
+  <link rel="stylesheet" href="/static/css/achievements.css">
+  <link rel="stylesheet" href="/static/css/calendar.css">
+  <link rel="stylesheet" href="/static/css/ideas.css">
+  <link rel="stylesheet" href="/static/css/shares.css">
+  <link rel="stylesheet" href="/static/css/daily-plan.css">
+  <link rel="stylesheet" href="/static/css/profile.css">
+  <link rel="stylesheet" href="/static/css/usage.css">
+  <link rel="stylesheet" href="/static/css/hadiths.css">
+  <link rel="stylesheet" href="/static/css/settings.css">
+  <link rel="stylesheet" href="/static/css/ai-chat.css">
+  <link rel="stylesheet" href="/static/css/private-worship.css">
+  <title>وِرد | مساحة يومية</title>
+</head>
+<body>
+  <div class="phone-shell">
+    <header class="topbar">
+      <button class="brand-button" type="button" data-route="home" aria-label="الرئيسية"><span class="brand-mark">و</span><span class="brand-name">وِرد</span></button>
+      <div class="topbar-center"><span id="todayLabel" class="eyebrow"></span><h1 id="pageTitle">مساحة هادئة</h1></div>
+      <div id="connectionLamp" class="connection-lamp" data-status="checking" role="status" aria-live="polite" aria-label="جارٍ التحقق من الاتصال" title="جارٍ التحقق من الاتصال"><span class="lamp-handle"></span><span class="lamp-globe"><i class="lamp-light"></i></span><span class="lamp-foot"></span></div>
+      <button class="icon-button theme-button" type="button" data-route="settings" aria-label="الإعدادات" title="الإعدادات"><i data-lucide="settings-2"></i></button>
+    </header>
+    <main id="view" class="page-view" tabindex="-1"></main>
+    <nav class="bottom-nav" aria-label="التنقل الرئيسي">
+      <button type="button" data-route="home"><i data-lucide="house"></i><small>الرئيسية</small></button>
+      <button type="button" data-route="dhikr"><i data-lucide="circle-dot"></i><small>المسبحة</small></button>
+      <button type="button" class="fab-button" data-action="open-sections" aria-label="الأقسام" title="الأقسام"><i data-lucide="layout-grid"></i></button>
+      <button type="button" data-route="dua"><i data-lucide="heart-handshake"></i><small>الأدعية</small></button>
+      <button type="button" data-route="profile"><i data-lucide="user-round"></i><small>بطاقتي</small></button>
+    </nav>
+  </div>
+  <dialog id="actionDialog" class="action-dialog">
+    <div class="dialog-grabber"></div>
+    <div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" type="button" data-close-dialog aria-label="إغلاق"><i data-lucide="x"></i></button></div>
+    <div id="dialogContent" class="dialog-content"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/icons/lucide.min.js"></script>
+  <script type="module" src="/static/js/main.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>

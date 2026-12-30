@@ -1,0 +1,19 @@
+.quran-favorites-page { display:grid; gap:12px; }
+.quran-favorite-total { flex:none; padding:6px 9px; border:1px solid var(--line); border-radius:9px; color:var(--danger); font-size:10px; }
+.quran-favorite-view-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; padding:4px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.quran-favorite-view-switch button { min-width:0; min-height:38px; padding:5px 7px; display:flex; align-items:center; justify-content:center; gap:6px; border:1px solid transparent; border-radius:8px; color:var(--muted); background:transparent; font-size:10px; }
+.quran-favorite-view-switch button[aria-pressed="true"] { border-color:var(--line); color:var(--ink); background:var(--surface-strong); box-shadow:var(--shadow-inset); }
+.quran-favorite-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:9px; }
+.quran-favorite-grid.is-list { grid-template-columns:minmax(0,1fr); }
+.quran-favorite-card { min-width:0; padding:12px; }
+.quran-favorite-card > header,.quran-favorite-card > footer { display:flex; align-items:center; justify-content:space-between; gap:7px; }
+.quran-favorite-card > header > span { min-width:0; display:flex; align-items:center; gap:5px; color:var(--muted); font-size:9px; }
+.quran-favorite-card > header > span svg { flex:none; color:var(--gold); }
+.quran-favorite-card .small-icon { width:30px; height:30px; flex:none; }
+.quran-favorite-card > p { margin:10px 0; color:var(--ink); font:400 18px/1.9 'Amiri',serif; overflow-wrap:anywhere; }
+.quran-favorite-card > footer { padding-top:8px; border-top:1px solid var(--line); color:var(--muted); font-size:9px; }
+.quran-favorite-card .text-action { flex:none; }
+@media (max-width:380px) {
+  .quran-favorite-grid.is-grid { grid-template-columns:minmax(0,1fr); }
+  .quran-favorite-card { padding:10px; }
+}

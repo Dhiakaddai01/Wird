@@ -1,0 +1,11 @@
+.challenge-list { display:grid; gap:10px; }
+.challenge-card { min-height:100px; padding:13px; display:grid; grid-template-columns:40px 1fr 40px; gap:10px; align-items:center; touch-action:manipulation; }
+.challenge-symbol { width:39px; aspect-ratio:1; display:grid; place-items:center; border-radius:14px; color:var(--gold); background:var(--gold-soft); }
+.challenge-main { min-width:0; }
+.challenge-main h3 { overflow:hidden; margin:0 0 2px; font:700 17px 'Amiri',serif; text-overflow:ellipsis; white-space:nowrap; }
+.challenge-main p { margin:0 0 9px; color:var(--muted); font-size:10px; }
+.challenge-meter { height:5px; overflow:hidden; border-radius:7px; background:var(--page); box-shadow:var(--shadow-inset); }
+.challenge-meter span { display:block; height:100%; border-radius:inherit; background:var(--gold); }
+.challenge-check { width:39px; aspect-ratio:1; display:grid; place-items:center; border:1px solid var(--line); border-radius:14px; color:var(--accent); background:var(--glass); box-shadow:var(--shadow-raised); }
+.challenge-check.checked { color:#fff; background:var(--accent); }
+.challenge-card.paused { opacity:.62; }

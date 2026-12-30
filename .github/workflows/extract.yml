@@ -1,4 +1,4 @@
-name: Extract ZIP and remove original
+name: Move ibadah contents to repository root
 
 on:
   workflow_dispatch:
@@ -7,33 +7,56 @@ permissions:
   contents: write
 
 jobs:
-  extract:
+  move:
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Extract ibadah.zip
+      - name: Move contents of ibadah to repository root
+        shell: bash
         run: |
           set -euo pipefail
 
-          ZIP_FILE="ibadah.zip"
+          SOURCE_DIR="ibadah"
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "Error: $ZIP_FILE was not found in the repository root."
+          if [[ ! -d "$SOURCE_DIR" ]]; then
+            echo "Error: folder '$SOURCE_DIR' was not found in the repository root."
             exit 1
           fi
 
-          # Extract the archive into the repository root.
-          unzip -o "$ZIP_FILE" -d .
+          # Move visible and hidden contents, without moving the folder itself.
+          shopt -s dotglob nullglob
+          items=("$SOURCE_DIR"/*)
 
-          # Remove the original archive only after extraction succeeds.
-          rm "$ZIP_FILE"
+          if [[ ${#items[@]} -eq 0 ]]; then
+            echo "Error: folder '$SOURCE_DIR' is empty."
+            exit 1
+          fi
 
-      - name: Commit extracted files and delete ZIP
+          # Avoid overwriting existing root files or folders.
+          for item in "${items[@]}"; do
+            name="$(basename "$item")"
+            if [[ -e "$name" || -L "$name" ]]; then
+              echo "Error: '$name' already exists in the repository root."
+              echo "Nothing was moved. Resolve the name conflict and run again."
+              exit 1
+            fi
+          done
+
+          for item in "${items[@]}"; do
+            mv -- "$item" .
+          done
+
+          # Remove the now-empty source folder.
+          rmdir "$SOURCE_DIR"
+
+      - name: Commit and push changes
+        shell: bash
         run: |
           set -euo pipefail
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -44,5 +67,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "Extract ibadah.zip and remove archive"
+          git commit -m "Move ibadah contents to repository root"
           git push

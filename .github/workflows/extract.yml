@@ -1,0 +1,48 @@
+name: Extract ZIP and remove original
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract ibadah.zip
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="ibadah.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Error: $ZIP_FILE was not found in the repository root."
+            exit 1
+          fi
+
+          # Extract the archive into the repository root.
+          unzip -o "$ZIP_FILE" -d .
+
+          # Remove the original archive only after extraction succeeds.
+          rm "$ZIP_FILE"
+
+      - name: Commit extracted files and delete ZIP
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Extract ibadah.zip and remove archive"
+          git push

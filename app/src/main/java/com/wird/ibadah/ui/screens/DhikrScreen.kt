@@ -24,12 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +57,7 @@ import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.ui.components.DhikrEditDialog
 import com.wird.ibadah.ui.components.IslamicDivider
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdAnimatedCounterText
@@ -129,7 +124,7 @@ fun DhikrScreen(
                 }
                 WirdAccentButton(
                     text = "إضافة",
-                    icon = Icons.Outlined.Add,
+                    icon = IslamicIcons.Plus,
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("dhikr_add_button")
                 )
@@ -160,7 +155,7 @@ fun DhikrScreen(
                 contentAlignment = Alignment.TopCenter
             ) {
                 WirdEmptyState(
-                    icon = Icons.Outlined.RadioButtonChecked,
+                    icon = IslamicIcons.TasbihBeads,
                     title = "لا توجد أذكار بعد",
                     subtitle = "أضف أول تسبيح لمتابعة وردك اليومي."
                 )
@@ -250,13 +245,13 @@ fun DhikrScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = { viewModel.openReminderDialog("dhikr", counter.id) }) {
                                         Icon(
-                                            Icons.Outlined.Notifications,
+                                            IslamicIcons.DomeBell,
                                             contentDescription = "تذكير",
                                             tint = if (hasReminder) colors.gold else colors.muted
                                         )
                                     }
                                     IconButton(onClick = { viewModel.openContextMenu("counter", counter.id) }) {
-                                        Icon(Icons.Outlined.MoreVert, contentDescription = "خيارات الذكر", tint = colors.muted)
+                                        Icon(IslamicIcons.MoreVert, contentDescription = "خيارات الذكر", tint = colors.muted)
                                     }
                                 }
                             }
@@ -304,7 +299,7 @@ fun DhikrScreen(
                                 )
                                 WirdSoftButton(
                                     text = "تراجع",
-                                    icon = Icons.AutoMirrored.Outlined.Undo,
+                                    icon = IslamicIcons.Undo,
                                     enabled = counter.count > 0,
                                     onClick = { viewModel.changeDhikrCount(counter.id, -1) }
                                 )

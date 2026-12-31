@@ -25,8 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -115,7 +113,7 @@ fun AllSectionsPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("close_sections_picker")
                 ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "إغلاق", tint = colors.muted)
+                    Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
                 }
             }
             IslamicDivider()
@@ -224,7 +222,7 @@ fun WirdReminderDialog(
                 ) {
                     Text("إعداد التذكير", style = MaterialTheme.typography.titleLarge, color = colors.ink)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "إغلاق", tint = colors.muted)
+                        Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
                     }
                 }
                 WirdTextField(value = title, onValueChange = { title = it }, label = "عنوان التذكير")

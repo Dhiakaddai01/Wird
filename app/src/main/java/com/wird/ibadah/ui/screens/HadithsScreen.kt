@@ -20,10 +20,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +39,7 @@ import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.HadithItem
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
@@ -95,7 +92,7 @@ fun HadithsScreen(
         ) {
             WirdAccentButton(
                 text = "إضافة",
-                icon = Icons.Outlined.Add,
+                icon = IslamicIcons.Plus,
                 onClick = { showAddDialog = true },
                 modifier = Modifier.testTag("hadith_add_button")
             )
@@ -120,7 +117,7 @@ fun HadithsScreen(
 
         if (allFlat.isEmpty()) {
             WirdEmptyState(
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                icon = IslamicIcons.MushafStand,
                 title = "لا توجد أحاديث في هذا القسم",
                 subtitle = "اختر تصنيفاً آخر أو أضف حديثاً يدوياً."
             )
@@ -271,7 +268,7 @@ private fun HadithCard(
             ) {
                 Text(categoryTitle, style = MaterialTheme.typography.labelMedium, color = colors.gold)
                 IconButton(onClick = onCopy) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = "نسخ الحديث", tint = colors.muted)
+                    Icon(IslamicIcons.Copy, contentDescription = "نسخ الحديث", tint = colors.muted)
                 }
             }
             Text(

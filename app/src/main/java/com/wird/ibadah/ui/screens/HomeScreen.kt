@@ -31,14 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +63,7 @@ import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.IslamicDivider
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.WirdGlassCard
 import com.wird.ibadah.ui.components.WirdSoftButton
@@ -214,7 +207,7 @@ fun HomeScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (isFav) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                                    imageVector = if (isFav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
                                     contentDescription = if (isFav) "إزالة من المفضلة" else "إضافة إلى المفضلة",
                                     tint = if (isFav) Color(0xFFE49D8B) else Color(0xFFEEF6F7),
                                     modifier = Modifier.size(21.dp)
@@ -232,7 +225,7 @@ fun HomeScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Refresh,
+                                    imageVector = IslamicIcons.Refresh,
                                     contentDescription = "آية أخرى",
                                     tint = Color(0xFF8ED9C1),
                                     modifier = Modifier.size(21.dp)
@@ -316,10 +309,10 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                                imageVector = IslamicIcons.MushafStand,
                                 contentDescription = null,
                                 tint = colors.gold,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -333,7 +326,7 @@ fun HomeScreen(
                         }
                     }
                     Icon(
-                        imageVector = if (libraryExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        imageVector = if (libraryExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                         contentDescription = if (libraryExpanded) "طي المكتبة" else "عرض المكتبة",
                         tint = colors.accent
                     )
@@ -472,7 +465,7 @@ private fun ThematicCategorySection(
                     Text("(${ArabicFormatting.number(verses.size)})", style = MaterialTheme.typography.labelSmall, color = colors.muted)
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    imageVector = if (expanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                     contentDescription = category,
                     tint = colors.muted
                 )
@@ -503,7 +496,7 @@ private fun ThematicCategorySection(
                                 }
                                 IconButton(onClick = { onToggleFavorite(ref) }) {
                                     Icon(
-                                        imageVector = if (fav) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                                        imageVector = if (fav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
                                         contentDescription = "تبديل المفضلة",
                                         tint = if (fav) colors.danger else colors.muted
                                     )
@@ -570,7 +563,7 @@ private fun HomeShortcutCard(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                imageVector = IslamicIcons.ChevronLeft,
                 contentDescription = null,
                 tint = colors.gold.copy(alpha = 0.72f),
                 modifier = Modifier.size(20.dp)

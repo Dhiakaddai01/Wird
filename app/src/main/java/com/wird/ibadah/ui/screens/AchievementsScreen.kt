@@ -19,11 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,6 +40,7 @@ import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.ui.components.WirdGlassCard
 import com.wird.ibadah.ui.components.WirdProgressMeter
 import com.wird.ibadah.ui.components.WirdSectionBanner
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.glyphIcon
 import com.wird.ibadah.ui.theme.LocalWirdColors
 
@@ -146,7 +142,7 @@ fun AchievementsScreen(
                             )
                         }
                         Icon(
-                            imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            imageVector = if (isExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                             contentDescription = catTitle,
                             tint = colors.muted
                         )
@@ -187,7 +183,7 @@ fun AchievementsScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = if (badge.done) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
+                                                imageVector = if (badge.done) IslamicIcons.CheckCircle else IslamicIcons.ArchLock,
                                                 contentDescription = badge.title,
                                                 tint = if (badge.done) colors.gold else colors.muted,
                                                 modifier = Modifier.size(20.dp)

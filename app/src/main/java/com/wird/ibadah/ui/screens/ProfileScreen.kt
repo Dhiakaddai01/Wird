@@ -27,12 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,6 +53,7 @@ import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.UserProfile
 import com.wird.ibadah.model.WirdRoute
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdGlassCard
 import com.wird.ibadah.ui.components.WirdSectionBanner
@@ -116,7 +111,7 @@ fun ProfileScreen(
                 trailingAction = {
                     WirdSoftButton(
                         text = "الإعدادات",
-                        icon = Icons.Outlined.Settings,
+                        icon = IslamicIcons.RosetteGear,
                         onClick = { viewModel.navigate(WirdRoute.SETTINGS) }
                     )
                 }
@@ -196,13 +191,13 @@ fun ProfileScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WirdAccentButton(
                         text = "تعديل البطاقة",
-                        icon = Icons.Outlined.Edit,
+                        icon = IslamicIcons.QalamScroll,
                         onClick = { showEditDialog = true },
                         modifier = Modifier.weight(1f).testTag("profile_edit_button")
                     )
                     WirdSoftButton(
                         text = "الصورة",
-                        icon = Icons.Outlined.PhotoCamera,
+                        icon = IslamicIcons.Camera,
                         onClick = {
                             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
@@ -282,7 +277,7 @@ private fun ProfileFieldGroup(
                 )
             }
             Icon(
-                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                imageVector = if (expanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                 contentDescription = title,
                 tint = colors.muted
             )

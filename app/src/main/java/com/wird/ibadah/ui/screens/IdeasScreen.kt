@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +35,7 @@ import com.wird.ibadah.R
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
@@ -78,7 +74,7 @@ fun IdeasScreen(
                 trailingAction = {
                     WirdAccentButton(
                         text = "مسودة",
-                        icon = Icons.Outlined.Add,
+                        icon = IslamicIcons.Plus,
                         onClick = { showAddDialog = true },
                         modifier = Modifier.testTag("ideas_add_button")
                     )
@@ -89,7 +85,7 @@ fun IdeasScreen(
         if (sortedNotes.isEmpty()) {
             item {
                 WirdEmptyState(
-                    icon = Icons.Outlined.Description,
+                    icon = IslamicIcons.QalamScroll,
                     title = "لا توجد مسودات بعد",
                     subtitle = "اضغط على زر مسودة لتدوين أول فكرة."
                 )
@@ -127,13 +123,13 @@ fun IdeasScreen(
                             Row {
                                 IconButton(onClick = { viewModel.togglePinNote(note.id) }) {
                                     Icon(
-                                        Icons.Outlined.PushPin,
+                                        IslamicIcons.Pin,
                                         contentDescription = if (note.pinned) "إلغاء التثبيت" else "تثبيت",
                                         tint = if (note.pinned) colors.gold else colors.muted
                                     )
                                 }
                                 IconButton(onClick = { viewModel.openContextMenu("note", note.id) }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = "خيارات المسودة", tint = colors.muted)
+                                    Icon(IslamicIcons.MoreVert, contentDescription = "خيارات المسودة", tint = colors.muted)
                                 }
                             }
                         }

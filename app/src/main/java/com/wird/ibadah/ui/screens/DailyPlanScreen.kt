@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +36,7 @@ import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.ui.components.DailyTaskEditDialog
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
@@ -81,7 +76,7 @@ fun DailyPlanScreen(
             ) {
                 WirdAccentButton(
                     text = "مهمة جديدة",
-                    icon = Icons.Outlined.Add,
+                    icon = IslamicIcons.Plus,
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("daily_plan_add_button")
                 )
@@ -102,7 +97,7 @@ fun DailyPlanScreen(
                             viewModel.selectDailyPlanDate(prev)
                         }
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "اليوم السابق", tint = colors.ink)
+                        Icon(IslamicIcons.ChevronRight, contentDescription = "اليوم السابق", tint = colors.ink)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Text(
@@ -123,7 +118,7 @@ fun DailyPlanScreen(
                             viewModel.selectDailyPlanDate(next)
                         }
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "اليوم التالي", tint = colors.ink)
+                        Icon(IslamicIcons.ChevronLeft, contentDescription = "اليوم التالي", tint = colors.ink)
                     }
                 }
 
@@ -153,7 +148,7 @@ fun DailyPlanScreen(
         if (tasks.isEmpty()) {
             item {
                 WirdEmptyState(
-                    icon = Icons.AutoMirrored.Outlined.ListAlt,
+                    icon = IslamicIcons.ArchChecklist,
                     title = "لا توجد مهام مجدولة لهذا اليوم",
                     subtitle = "أضف مهمة وحدد فترتها وأيامها المتكررة."
                 )
@@ -283,7 +278,7 @@ private fun DailyTaskCard(
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = colors.muted)
                 }
                 IconButton(onClick = onOpenMenu) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "خيارات المهمة", tint = colors.muted)
+                    Icon(IslamicIcons.MoreVert, contentDescription = "خيارات المهمة", tint = colors.muted)
                 }
             }
 

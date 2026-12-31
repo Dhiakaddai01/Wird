@@ -39,58 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ListAlt
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.RadioButtonChecked
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.EventAvailable
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.RadioButtonChecked
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.outlined.VolunteerActivism
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -129,45 +77,44 @@ import com.wird.ibadah.ui.theme.LocalWirdColors
 import com.wird.ibadah.ui.theme.drawRubElHizb
 
 fun glyphIcon(glyph: String, filled: Boolean = false): ImageVector = when (glyph) {
-    "house" -> if (filled) Icons.Filled.Home else Icons.Outlined.Home
-    "circle-dot" -> if (filled) Icons.Filled.RadioButtonChecked else Icons.Outlined.RadioButtonChecked
-    "heart-handshake", "hand-heart" -> if (filled) Icons.Filled.VolunteerActivism else Icons.Outlined.VolunteerActivism
-    "flag-triangle-right" -> if (filled) Icons.Filled.Flag else Icons.Outlined.Flag
-    "sparkles" -> if (filled) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
-    "award" -> if (filled) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents
-    "calendar-days" -> Icons.Outlined.Today
-    "calendar-check" -> Icons.Outlined.EventAvailable
-    "heart" -> if (filled) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
-    "heart-filled" -> Icons.Outlined.Favorite
-    "list-check" -> if (filled) Icons.AutoMirrored.Filled.ListAlt else Icons.AutoMirrored.Outlined.ListAlt
-    "notebook-pen" -> if (filled) Icons.Filled.Description else Icons.Outlined.Description
-    "share-2" -> if (filled) Icons.Filled.Share else Icons.Outlined.Share
-    "book-open-check", "book-open" -> if (filled) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook
-    "chart-column" -> Icons.Outlined.BarChart
-    "moon-star" -> Icons.Outlined.DarkMode
-    "id-card" -> if (filled) Icons.Filled.Badge else Icons.Outlined.Badge
-    "settings-2" -> if (filled) Icons.Filled.Settings else Icons.Outlined.Settings
-    "shield-check" -> Icons.Outlined.Shield
-    "scale" -> Icons.Outlined.Scale
-    "sun" -> Icons.Outlined.WbSunny
-    "star" -> Icons.Outlined.StarOutline
-    "star-filled" -> Icons.Outlined.Star
-    "bell" -> Icons.Outlined.Notifications
-    "copy" -> Icons.Outlined.ContentCopy
-    "trash-2" -> Icons.Outlined.DeleteOutline
-    "pencil" -> Icons.Outlined.Edit
-    "rotate-ccw" -> Icons.Outlined.Refresh
-    "pause" -> Icons.Outlined.Pause
-    "play" -> Icons.Outlined.PlayArrow
-    "pin" -> Icons.Outlined.PushPin
-    "plus" -> Icons.Outlined.Add
-    "minus" -> Icons.Outlined.Remove
-    "check" -> Icons.Outlined.Check
-    "check-circle" -> Icons.Outlined.CheckCircle
-    "clock" -> Icons.Outlined.AccessTime
-    "lightbulb" -> Icons.Outlined.Lightbulb
-    "x" -> Icons.Outlined.Close
-    else -> Icons.Outlined.AutoAwesome
+    "house" -> if (filled) IslamicIcons.MosqueHomeFilled else IslamicIcons.MosqueHome
+    "circle-dot" -> if (filled) IslamicIcons.TasbihBeadsFilled else IslamicIcons.TasbihBeads
+    "heart-handshake", "hand-heart" -> if (filled) IslamicIcons.DuaHandsFilled else IslamicIcons.DuaHands
+    "flag-triangle-right" -> if (filled) IslamicIcons.HilalFlagFilled else IslamicIcons.HilalFlag
+    "sparkles" -> IslamicIcons.EightPointStar
+    "award" -> IslamicIcons.IslamicMedallion
+    "calendar-days", "calendar-check" -> IslamicIcons.ArchChecklist
+    "heart" -> if (filled) IslamicIcons.MushafBookmarkFilled else IslamicIcons.MushafBookmark
+    "heart-filled" -> IslamicIcons.HeartFilled
+    "list-check" -> IslamicIcons.ArchChecklist
+    "notebook-pen" -> if (filled) IslamicIcons.QalamScrollFilled else IslamicIcons.QalamScroll
+    "share-2" -> if (filled) IslamicIcons.ShareArchFilled else IslamicIcons.ShareArch
+    "book-open-check", "book-open" -> if (filled) IslamicIcons.MushafStandFilled else IslamicIcons.MushafStand
+    "chart-column" -> IslamicIcons.BarChart
+    "moon-star" -> IslamicIcons.CrescentStar
+    "id-card" -> if (filled) IslamicIcons.MihrabProfileFilled else IslamicIcons.MihrabProfile
+    "settings-2" -> if (filled) IslamicIcons.RosetteGearFilled else IslamicIcons.RosetteGear
+    "shield-check" -> IslamicIcons.Shield
+    "scale" -> IslamicIcons.Scale
+    "sun" -> IslamicIcons.Sun
+    "star" -> IslamicIcons.Star
+    "star-filled" -> IslamicIcons.StarFilled
+    "bell" -> IslamicIcons.DomeBell
+    "copy" -> IslamicIcons.Copy
+    "trash-2" -> IslamicIcons.Trash
+    "pencil" -> IslamicIcons.QalamScroll
+    "rotate-ccw" -> IslamicIcons.Refresh
+    "pause" -> IslamicIcons.Pause
+    "play" -> IslamicIcons.Play
+    "pin" -> IslamicIcons.Pin
+    "plus" -> IslamicIcons.Plus
+    "minus" -> IslamicIcons.Minus
+    "check" -> IslamicIcons.Check
+    "check-circle" -> IslamicIcons.CheckCircle
+    "clock" -> IslamicIcons.Clock
+    "lightbulb" -> IslamicIcons.FanousLantern
+    "x" -> IslamicIcons.Close
+    else -> IslamicIcons.Sparkles
 }
 
 /**

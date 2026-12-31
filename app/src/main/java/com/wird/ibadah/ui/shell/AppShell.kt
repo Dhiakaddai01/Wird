@@ -48,10 +48,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -98,6 +94,7 @@ import com.wird.ibadah.ui.components.ChallengeEditDialog
 import com.wird.ibadah.ui.components.DailyTaskEditDialog
 import com.wird.ibadah.ui.components.DhikrEditDialog
 import com.wird.ibadah.ui.components.DuaEditDialog
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.WirdContextMenuSheet
 import com.wird.ibadah.ui.components.WirdReminderDialog
@@ -554,10 +551,10 @@ private fun WirdGlassTopBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                        imageVector = IslamicIcons.ArrowForward,
                         contentDescription = "رجوع",
                         tint = colors.ink,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             } else {
@@ -663,10 +660,10 @@ private fun WirdGlassTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Settings,
+                    imageVector = if (state.currentRoute == WirdRoute.SETTINGS) IslamicIcons.RosetteGearFilled else IslamicIcons.RosetteGear,
                     contentDescription = "الإعدادات",
                     tint = if (state.currentRoute == WirdRoute.SETTINGS) colors.accent else colors.ink,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -862,7 +859,7 @@ private fun WirdFloatingGlassDock(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.GridView,
+                            imageVector = IslamicIcons.RubElHizbGrid,
                             contentDescription = "الأقسام",
                             tint = Color(0xFFF6FBFA),
                             modifier = Modifier.size(23.dp)

@@ -15,17 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +36,7 @@ import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DuaTrackingLogic
 import com.wird.ibadah.ui.components.DuaEditDialog
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
@@ -107,7 +97,7 @@ fun DuaScreen(
                 trailingAction = {
                     WirdAccentButton(
                         text = "إضافة",
-                        icon = Icons.Outlined.Add,
+                        icon = IslamicIcons.Plus,
                         onClick = { showAddDialog = true },
                         modifier = Modifier.testTag("dua_add_button")
                     )
@@ -159,7 +149,7 @@ fun DuaScreen(
         if (filtered.isEmpty()) {
             item {
                 WirdEmptyState(
-                    icon = Icons.Outlined.VolunteerActivism,
+                    icon = IslamicIcons.DuaHands,
                     title = "لا توجد أدعية مطابقة",
                     subtitle = "جرّب تغيير البحث أو أضف دعاءً جديداً."
                 )
@@ -199,20 +189,20 @@ fun DuaScreen(
                             Row {
                                 IconButton(onClick = { viewModel.toggleDuaImportant(dua.id) }) {
                                     Icon(
-                                        imageVector = if (dua.important) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                                        imageVector = if (dua.important) IslamicIcons.StarFilled else IslamicIcons.Star,
                                         contentDescription = "تتبع الدعاء",
                                         tint = if (dua.important) colors.gold else colors.muted
                                     )
                                 }
                                 IconButton(onClick = { viewModel.toggleDuaFavorite(dua.id) }) {
                                     Icon(
-                                        imageVector = if (isFav) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                                        imageVector = if (isFav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
                                         contentDescription = "المفضلة",
                                         tint = if (isFav) colors.danger else colors.muted
                                     )
                                 }
                                 IconButton(onClick = { viewModel.openContextMenu("dua", dua.id) }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = "خيارات الدعاء", tint = colors.muted)
+                                    Icon(IslamicIcons.MoreVert, contentDescription = "خيارات الدعاء", tint = colors.muted)
                                 }
                             }
                         }
@@ -253,7 +243,7 @@ fun DuaScreen(
                         ) {
                             WirdAccentButton(
                                 text = "قرأت الدعاء",
-                                icon = Icons.Outlined.CheckCircle,
+                                icon = IslamicIcons.CheckCircle,
                                 onClick = { viewModel.markDuaRead(dua.id) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -261,7 +251,7 @@ fun DuaScreen(
                             )
                             IconButton(onClick = { viewModel.openReminderDialog("dua", dua.id) }) {
                                 Icon(
-                                    Icons.Outlined.Notifications,
+                                    IslamicIcons.DomeBell,
                                     contentDescription = "تذكير الدعاء",
                                     tint = if (hasReminder) colors.gold else colors.muted
                                 )
@@ -271,7 +261,7 @@ fun DuaScreen(
                                     viewModel.copyToClipboard(dua.title, "${dua.text}\n(${dua.source})", "تم نسخ الدعاء")
                                 }
                             ) {
-                                Icon(Icons.Outlined.ContentCopy, contentDescription = "نسخ الدعاء", tint = colors.muted)
+                                Icon(IslamicIcons.Copy, contentDescription = "نسخ الدعاء", tint = colors.muted)
                             }
                         }
                     }

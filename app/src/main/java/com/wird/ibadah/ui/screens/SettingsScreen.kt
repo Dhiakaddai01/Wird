@@ -19,12 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +37,7 @@ import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.model.NotificationCategorySetting
 import com.wird.ibadah.model.WirdRoute
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdFilterChip
 import com.wird.ibadah.ui.components.WirdGlassCard
@@ -164,7 +159,7 @@ fun SettingsScreen(
                 }
                 WirdSoftButton(
                     text = "إرسال إشعار تجريبي",
-                    icon = Icons.Outlined.Notifications,
+                    icon = IslamicIcons.DomeBell,
                     onClick = { viewModel.sendTestNotification() },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -264,10 +259,10 @@ fun SettingsScreen(
                             Text(route.label, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
                             Row {
                                 IconButton(onClick = { viewModel.moveHomeSection(id, -1) }) {
-                                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "تحريك لأعلى", tint = colors.accent)
+                                    Icon(IslamicIcons.ArrowUp, contentDescription = "تحريك لأعلى", tint = colors.accent)
                                 }
                                 IconButton(onClick = { viewModel.moveHomeSection(id, +1) }) {
-                                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "تحريك لأسفل", tint = colors.accent)
+                                    Icon(IslamicIcons.ArrowDown, contentDescription = "تحريك لأسفل", tint = colors.accent)
                                 }
                             }
                         }
@@ -299,7 +294,7 @@ private fun SettingsCard(
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
             Icon(
-                imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                imageVector = if (isExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                 contentDescription = title,
                 tint = colors.muted
             )

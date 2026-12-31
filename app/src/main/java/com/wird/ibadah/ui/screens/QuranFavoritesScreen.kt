@@ -14,10 +14,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +28,7 @@ import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.QuranFavorite
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
 import com.wird.ibadah.ui.components.WirdGlassCard
@@ -84,7 +81,7 @@ fun QuranFavoritesScreen(
 
         if (favorites.isEmpty()) {
             WirdEmptyState(
-                icon = Icons.Outlined.FavoriteBorder,
+                icon = IslamicIcons.MushafBookmark,
                 title = "لا توجد آيات محفوظة بعد",
                 subtitle = "اضغط على أيقونة القلب في آية اليوم أو مكتبة الآيات لحفظها هنا."
             )
@@ -157,10 +154,10 @@ private fun FavoriteVerseCard(
                             viewModel.copyToClipboard(fav.surah, "${fav.text}\n[سورة ${fav.surah}: ${fav.ayah}]", "تم نسخ الآية")
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = "نسخ الآية", tint = colors.muted)
+                        Icon(IslamicIcons.Copy, contentDescription = "نسخ الآية", tint = colors.muted)
                     }
                     IconButton(onClick = { viewModel.toggleVerseFavorite(fav.id) }) {
-                        Icon(Icons.Outlined.Favorite, contentDescription = "إزالة من المفضلة", tint = colors.danger)
+                        Icon(IslamicIcons.HeartFilled, contentDescription = "إزالة من المفضلة", tint = colors.danger)
                     }
                 }
             }

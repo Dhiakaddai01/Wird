@@ -23,17 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +57,7 @@ import com.wird.ibadah.domain.ChallengeTemplate
 import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.ui.components.ChallengeEditDialog
 import com.wird.ibadah.ui.components.IslamicDivider
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
@@ -134,13 +124,13 @@ fun ChallengesScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WirdSoftButton(
                             text = "قوالب",
-                            icon = Icons.Outlined.AutoAwesome,
+                            icon = IslamicIcons.Sparkles,
                             onClick = { showTemplatesSheet = true },
                             modifier = Modifier.testTag("challenge_templates_button")
                         )
                         WirdAccentButton(
                             text = "إضافة",
-                            icon = Icons.Outlined.Add,
+                            icon = IslamicIcons.Plus,
                             onClick = { showAddDialog = true },
                             modifier = Modifier.testTag("challenge_add_button")
                         )
@@ -177,7 +167,7 @@ fun ChallengesScreen(
         if (filtered.isEmpty()) {
             item {
                 WirdEmptyState(
-                    icon = Icons.Outlined.Flag,
+                    icon = IslamicIcons.HilalFlag,
                     title = if (challenges.isEmpty()) "لا توجد تحديات حالية" else "لا توجد تحديات مطابقة",
                     subtitle = if (challenges.isEmpty()) {
                         "اختر قالباً إسلامياً جاهزاً أو أضف تحدياً خاصاً بك."
@@ -275,7 +265,7 @@ fun ChallengesScreen(
                                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Icon(
-                                                Icons.Outlined.LocalFireDepartment,
+                                                IslamicIcons.Flame,
                                                 contentDescription = "سلسلة الالتزام",
                                                 tint = colors.gold,
                                                 modifier = Modifier.size(12.dp)
@@ -293,13 +283,13 @@ fun ChallengesScreen(
                             Row {
                                 IconButton(onClick = { viewModel.togglePauseChallenge(item.id) }) {
                                     Icon(
-                                        imageVector = if (item.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                                        imageVector = if (item.paused) IslamicIcons.Play else IslamicIcons.Pause,
                                         contentDescription = if (item.paused) "استئناف" else "إيقاف مؤقت",
                                         tint = colors.gold
                                     )
                                 }
                                 IconButton(onClick = { viewModel.openContextMenu("challenge", item.id) }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = "خيارات التحدي", tint = colors.muted)
+                                    Icon(IslamicIcons.MoreVert, contentDescription = "خيارات التحدي", tint = colors.muted)
                                 }
                             }
                         }
@@ -457,7 +447,7 @@ private fun ChallengeActionRow(
             item.frequency == "count" -> {
                 WirdAccentButton(
                     text = "تسجيل +١",
-                    icon = Icons.Outlined.Add,
+                    icon = IslamicIcons.Plus,
                     enabled = !item.paused,
                     onClick = onPrimary,
                     modifier = Modifier
@@ -467,7 +457,7 @@ private fun ChallengeActionRow(
                 if (todayCount > 0) {
                     WirdSoftButton(
                         text = "تراجع",
-                        icon = Icons.AutoMirrored.Outlined.Undo,
+                        icon = IslamicIcons.Undo,
                         enabled = !item.paused,
                         onClick = onUndo
                     )
@@ -476,7 +466,7 @@ private fun ChallengeActionRow(
             item.frequency == "daily" && targetPerPeriod > 1 && !doneToday -> {
                 WirdAccentButton(
                     text = "تسجيل (${ArabicFormatting.number(todayCount)}/${ArabicFormatting.number(targetPerPeriod)})",
-                    icon = Icons.Outlined.Add,
+                    icon = IslamicIcons.Plus,
                     enabled = !item.paused,
                     onClick = onPrimary,
                     modifier = Modifier
@@ -486,7 +476,7 @@ private fun ChallengeActionRow(
                 if (todayCount > 0) {
                     WirdSoftButton(
                         text = "تراجع",
-                        icon = Icons.AutoMirrored.Outlined.Undo,
+                        icon = IslamicIcons.Undo,
                         enabled = !item.paused,
                         onClick = onUndo
                     )
@@ -495,7 +485,7 @@ private fun ChallengeActionRow(
             doneToday -> {
                 WirdSoftButton(
                     text = if (item.frequency == "weekly") "أُنجز هذا الأسبوع · تراجع" else "أُنجز اليوم · تراجع",
-                    icon = Icons.Outlined.CheckCircle,
+                    icon = IslamicIcons.CheckCircle,
                     enabled = !item.paused,
                     onClick = onPrimary,
                     modifier = Modifier
@@ -506,7 +496,7 @@ private fun ChallengeActionRow(
             else -> {
                 WirdAccentButton(
                     text = if (item.frequency == "weekly") "تسجيل إنجاز الأسبوع" else "تسجيل إنجاز اليوم",
-                    icon = Icons.Outlined.CheckCircle,
+                    icon = IslamicIcons.CheckCircle,
                     enabled = !item.paused,
                     onClick = onPrimary,
                     modifier = Modifier
@@ -561,7 +551,7 @@ private fun ChallengeTemplatesSheet(
                     Text("اختر قالباً لإضافته مباشرة إلى قائمة تحدياتك", style = MaterialTheme.typography.labelSmall, color = colors.muted)
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Outlined.Close, contentDescription = "إغلاق", tint = colors.muted)
+                    Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
                 }
             }
             IslamicDivider()

@@ -16,7 +16,7 @@ object ThematicVerses {
     val embeddedGroups: List<ThematicVerseGroup> = listOf(
         ThematicVerseGroup(
             category = "الإيمان واليقين",
-            glyph = "shield-check",
+            glyph = "moon-star",
             weight = 30,
             verses = listOf(
                 QuranVerse("ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ", "الفاتحة", 1, 6),
@@ -37,7 +37,7 @@ object ThematicVerses {
         ),
         ThematicVerseGroup(
             category = "الحكمة والبصيرة",
-            glyph = "scale",
+            glyph = "lightbulb",
             weight = 25,
             verses = listOf(
                 QuranVerse("يُؤْتِى ٱلْحِكْمَةَ مَن يَشَآءُ ۚ وَمَن يُؤْتَ ٱلْحِكْمَةَ فَقَدْ أُوتِىَ خَيْرًا كَثِيرًا ۗ وَمَا يَذَّكَّرُ إِلَّآ أُو۟لُوا۟ ٱلْأَلْبَٰبِ", "البقرة", 2, 269),
@@ -75,7 +75,7 @@ object ThematicVerses {
         ),
         ThematicVerseGroup(
             category = "التزكية والأخلاق",
-            glyph = "heart-handshake",
+            glyph = "sparkles",
             weight = 22,
             verses = listOf(
                 QuranVerse("لَن تَنَالُوا۟ ٱلْبِرَّ حَتَّىٰ تُنفِقُوا۟ مِمَّا تُحِبُّونَ ۚ وَمَا تُنفِقُوا۟ مِن شَىْءٍ فَإِنَّ ٱللَّهَ بِهِۦ عَلِيمٌ", "آل عمران", 3, 92),
@@ -95,7 +95,7 @@ object ThematicVerses {
         ),
         ThematicVerseGroup(
             category = "الرحمة والطمأنينة",
-            glyph = "sun",
+            glyph = "heart-filled",
             weight = 28,
             verses = listOf(
                 QuranVerse("فَٱذْكُرُونِىٓ أَذْكُرْكُمْ وَٱشْكُرُوا۟ لِى وَلَا تَكْفُرُونِ", "البقرة", 2, 152),

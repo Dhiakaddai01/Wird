@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +39,7 @@ import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.ShareItem
+import com.wird.ibadah.ui.components.IslamicIcons
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
@@ -74,7 +72,7 @@ fun SharesScreen(
         if (shares.isEmpty()) {
             item {
                 WirdEmptyState(
-                    icon = Icons.Outlined.Share,
+                    icon = IslamicIcons.ShareArch,
                     title = "لا توجد مشاركات واردة",
                     subtitle = "عند مشاركة نص أو رابط أو صورة إلى وِرد من أي تطبيق، ستظهر هنا لتصنيفها."
                 )
@@ -125,7 +123,7 @@ private fun ShareItemCard(
                 Text(ArabicFormatting.formatIsoDateTime(share.receivedAt), style = MaterialTheme.typography.labelSmall, color = colors.gold)
             }
             IconButton(onClick = { viewModel.deleteShare(share.id) }) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف المشاركة", tint = colors.danger)
+                Icon(IslamicIcons.Trash, contentDescription = "حذف المشاركة", tint = colors.danger)
             }
         }
 

@@ -81,7 +81,11 @@ data class ChallengeItem(
     val category: String = "dhikr", // "quran", "dhikr", "dua", "prayer", "charity", "character"
     val targetPerPeriod: Int = 1,
     val dates: List<String> = emptyList(),
-    val paused: Boolean = false
+    val paused: Boolean = false,
+    val graceDates: List<String> = emptyList(),
+    val scheduledDays: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7), // ISO DayOfWeek 1=Mon .. 7=Sun
+    val note: String = "",
+    val startDate: String = ""
 )
 
 @Serializable
@@ -300,6 +304,7 @@ data class AppState(
     val challenges: List<ChallengeItem> = emptyList(),
     val achievementBadges: List<String> = emptyList(),
     val hadithsCustom: List<HadithItem> = emptyList(),
+    val hadithFavorites: List<String> = emptyList(),
     val ideaNotes: List<IdeaNote> = emptyList(),
     val shares: List<ShareItem> = emptyList(),
     val quranFavorites: List<QuranFavorite> = emptyList(),

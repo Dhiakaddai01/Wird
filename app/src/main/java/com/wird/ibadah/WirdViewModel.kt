@@ -23,6 +23,7 @@ import com.wird.ibadah.model.*
 import com.wird.ibadah.system.HapticsHelper
 import com.wird.ibadah.system.NotificationHelper
 import com.wird.ibadah.system.ReminderScheduler
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,6 +32,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -72,6 +75,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private var knownAchievementIds: MutableSet<String>? = null
     private var toastJob: Job? = null
     private var userChangedVerse = false
+    private val initialLoadComplete = CompletableDeferred<Unit>()
+    private val sharesMutex = Mutex()
+    private val processedIntentKeys = LinkedHashSet<String>()
 
     init {
         loadInitialData()
@@ -79,38 +85,48 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadInitialData() {
         viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) { repository.loadAppState() }
-            val hadiths = withContext(Dispatchers.IO) { repository.loadBundledHadiths() }
-            val bundledVerses = withContext(Dispatchers.IO) { repository.loadBundledThematicVerses() }
-            val groups = if (bundledVerses.isNotEmpty()) bundledVerses else ThematicVerses.embeddedGroups
+            try {
+                val loaded = withContext(Dispatchers.IO) { repository.loadAppState() }
+                val hadiths = withContext(Dispatchers.IO) { repository.loadBundledHadiths() }
+                val bundledVerses = withContext(Dispatchers.IO) { repository.loadBundledThematicVerses() }
+                val groups = if (bundledVerses.isNotEmpty()) bundledVerses else ThematicVerses.embeddedGroups
 
-            val syncedLoaded = if (FeatureFlags.ACHIEVEMENTS_ENABLED) {
-                val earned = AchievementEngine.generateAchievements(loaded).filter { it.done }.map { it.id }
-                val history = (loaded.achievementBadges + earned).distinct().sorted()
-                knownAchievementIds = history.toMutableSet()
-                if (history != loaded.achievementBadges) {
-                    loaded.copy(achievementBadges = history).also {
-                        withContext(Dispatchers.IO) { repository.saveAchievementBadges(history) }
-                    }
-                } else loaded
-            } else {
-                knownAchievementIds = null
-                loaded
-            }
+                val syncedLoaded = if (FeatureFlags.ACHIEVEMENTS_ENABLED) {
+                    val earned = AchievementEngine.generateAchievements(loaded).filter { it.done }.map { it.id }
+                    val history = (loaded.achievementBadges + earned).distinct().sorted()
+                    knownAchievementIds = history.toMutableSet()
+                    if (history != loaded.achievementBadges) {
+                        loaded.copy(achievementBadges = history).also {
+                            withContext(Dispatchers.IO) { repository.saveAchievementBadges(history) }
+                        }
+                    } else loaded
+                } else {
+                    knownAchievementIds = null
+                    loaded
+                }
 
-            val featured = ThematicVerses.pickVerse(groups)
-            _uiState.update {
-                it.copy(
-                    appState = syncedLoaded,
-                    thematicGroups = groups,
-                    featuredVerse = if (userChangedVerse) it.featuredVerse else featured,
-                    hadithCatalog = hadiths,
-                    hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)
-                )
-            }
+                val featured = ThematicVerses.pickVerse(groups)
+                _uiState.update { current ->
+                    // Never clobber any shares that may have arrived while loading
+                    val mergedShares = if (current.appState.shares.isNotEmpty()) {
+                        (current.appState.shares + syncedLoaded.shares).distinctBy { it.id }
+                    } else syncedLoaded.shares
+                    current.copy(
+                        appState = syncedLoaded.copy(shares = mergedShares),
+                        thematicGroups = groups,
+                        featuredVerse = if (userChangedVerse) current.featuredVerse else featured,
+                        hadithCatalog = hadiths,
+                        hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)
+                    )
+                }
 
-            withContext(Dispatchers.IO) {
-                ReminderScheduler.rescheduleAll(context)
+                withContext(Dispatchers.IO) {
+                    ReminderScheduler.rescheduleAll(context)
+                }
+            } finally {
+                if (!initialLoadComplete.isCompleted) {
+                    initialLoadComplete.complete(Unit)
+                }
             }
         }
     }
@@ -139,27 +155,45 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         showToast(feedback)
     }
 
+    fun shareText(title: String, text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val chooser = Intent.createChooser(sendIntent, title.ifBlank { "مشاركة" }).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }
+            .onFailure { showToast("تعذر فتح قائمة المشاركة.") }
+    }
+
     // ---- Navigation ----
     fun navigate(route: WirdRoute) {
         if (!route.isEnabled) return
-        val prev = _uiState.value.currentRoute
-        if (prev == route) {
-            _uiState.update { it.copy(sectionsPickerOpen = false) }
-            return
-        }
-        vibrate("tap")
-        _uiState.update {
-            it.copy(
+        _uiState.update { current ->
+            if (current.currentRoute == route) {
+                return@update current.copy(sectionsPickerOpen = false)
+            }
+            val cleanedHistory = (current.routeHistory.filter { it.isEnabled } + current.currentRoute)
+                .filterIndexed { idx, r -> idx == 0 || r != current.routeHistory.getOrNull(idx - 1) }
+                .takeLast(20)
+            current.copy(
                 currentRoute = route,
-                routeHistory = (it.routeHistory + prev).takeLast(20),
+                routeHistory = cleanedHistory,
                 sectionsPickerOpen = false
             )
         }
+        vibrate("tap")
     }
 
     fun syncPrimaryTab(route: WirdRoute) {
-        if (_uiState.value.currentRoute == route) return
-        _uiState.update { it.copy(currentRoute = route) }
+        if (!route.isEnabled) return
+        if (route !in setOf(WirdRoute.HOME, WirdRoute.DHIKR, WirdRoute.DUA, WirdRoute.PROFILE)) return
+        _uiState.update { current ->
+            if (current.currentRoute == route) current
+            else current.copy(currentRoute = route, sectionsPickerOpen = false)
+        }
     }
 
     fun navigateBack(): Boolean {
@@ -176,13 +210,27 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             setSectionsPickerOpen(false)
             return true
         }
-        if (state.routeHistory.isNotEmpty()) {
-            val prev = state.routeHistory.last()
-            _uiState.update { it.copy(currentRoute = prev, routeHistory = it.routeHistory.dropLast(1)) }
+        val validHistory = state.routeHistory.filter { it.isEnabled && it != state.currentRoute }
+        if (validHistory.isNotEmpty()) {
+            val prev = validHistory.last()
+            _uiState.update {
+                it.copy(
+                    currentRoute = prev,
+                    routeHistory = validHistory.dropLast(1),
+                    sectionsPickerOpen = false
+                )
+            }
             return true
         }
         if (state.currentRoute != WirdRoute.HOME) {
-            navigate(WirdRoute.HOME)
+            // Reset directly to HOME without pushing current route back onto history (fixes infinite Back loop)
+            _uiState.update {
+                it.copy(
+                    currentRoute = WirdRoute.HOME,
+                    routeHistory = emptyList(),
+                    sectionsPickerOpen = false
+                )
+            }
             return true
         }
         return false
@@ -440,6 +488,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         frequency: String = "daily",
         category: String = "dhikr",
         targetPerPeriod: Int = 1,
+        scheduledDays: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7),
+        note: String = "",
         editId: String? = null
     ) {
         val cleanTitle = title.trim()
@@ -450,6 +500,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val safeFreq = frequency.takeIf { it in ChallengeLogic.frequencyLabels } ?: "daily"
         val safeCat = category.takeIf { it in ChallengeLogic.categoryLabels } ?: "dhikr"
         val safeTarget = targetPerPeriod.coerceIn(1, 50)
+        val safeDays = scheduledDays.filter { it in 1..7 }.distinct().sorted().ifEmpty { listOf(1, 2, 3, 4, 5, 6, 7) }
+        val cleanNote = note.trim().take(240)
         val list = _uiState.value.appState.challenges.toMutableList()
         if (editId == null) {
             list.add(
@@ -460,7 +512,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     duration = duration,
                     frequency = safeFreq,
                     category = safeCat,
-                    targetPerPeriod = safeTarget
+                    targetPerPeriod = safeTarget,
+                    scheduledDays = safeDays,
+                    note = cleanNote,
+                    startDate = ArabicFormatting.todayKey()
                 )
             )
             showToast("أُضيف التحدي بنجاح.")
@@ -472,7 +527,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     duration = duration,
                     frequency = safeFreq,
                     category = safeCat,
-                    targetPerPeriod = safeTarget
+                    targetPerPeriod = safeTarget,
+                    scheduledDays = safeDays,
+                    note = cleanNote,
+                    startDate = list[idx].startDate.ifBlank { ArabicFormatting.todayKey() }
                 )
                 showToast("تم تحديث التحدي.")
             }
@@ -493,7 +551,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             duration = template.duration,
             frequency = template.frequency,
             category = template.category,
-            targetPerPeriod = template.targetPerPeriod
+            targetPerPeriod = template.targetPerPeriod,
+            scheduledDays = template.scheduledDays,
+            note = template.note
         )
     }
 
@@ -516,11 +576,32 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                         if (today in nextDates) nextDates.removeAll { it == today } else nextDates.add(today)
                     }
                 }
-                item.copy(dates = nextDates)
+                // Completing today removes grace flag for today automatically
+                val nextGrace = if (today in nextDates) item.graceDates.filterNot { it == today } else item.graceDates
+                item.copy(dates = nextDates, graceDates = nextGrace)
             }
         }
         updateAppState { it.copy(challenges = list) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
+    }
+
+    fun toggleChallengeGraceToday(id: String) {
+        vibrate("tap")
+        val today = ArabicFormatting.todayKey()
+        var marked = false
+        val list = _uiState.value.appState.challenges.map { item ->
+            if (item.id != id || item.paused) item
+            else {
+                val hasGrace = today in item.graceDates
+                val nextGrace = if (hasGrace) item.graceDates.filterNot { it == today } else (item.graceDates + today).distinct()
+                val nextDates = if (!hasGrace) item.dates.filterNot { it == today } else item.dates
+                marked = !hasGrace
+                item.copy(dates = nextDates, graceDates = nextGrace)
+            }
+        }
+        updateAppState { it.copy(challenges = list) }
+        viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
+        showToast(if (marked) "سُجّل اليوم كراحة/عذر دون كسر السلسلة." else "أُلغي يوم الراحة.")
     }
 
     fun undoChallengeToday(id: String) {
@@ -637,7 +718,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Shares & Share Intent Handling ----
     fun handleIncomingShareIntent(intent: Intent?) {
         if (intent == null) return
-        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) {
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) {
             val routeArg = intent.getStringExtra(NotificationHelper.EXTRA_ROUTE)
             if (!routeArg.isNullOrBlank()) {
                 intent.removeExtra(NotificationHelper.EXTRA_ROUTE)
@@ -645,31 +727,93 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        // Clear action immediately to avoid duplicate imports on rotation/recreation
-        val snapshot = Intent(intent)
+        // Snapshot including ClipData + URI read grant flags, and mark processed safely
+        val snapshot = Intent(intent).apply {
+            clipData = intent.clipData
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val intentKey = buildString {
+            append(action).append('|')
+            append(intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()).append('|')
+            append(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()).append('|')
+            append(intent.clipData?.itemCount ?: 0).append('|')
+            append(intent.getStringExtra("wird_intent_nonce").orEmpty())
+        }
+        // Clear action to avoid duplicate import on activity recreation/rotation
         intent.action = null
+        // Allow genuinely new intents with identical text only if arriving via onNewIntent (different nonce/time handled by caller clearing flag)
+        if (intentKey in processedIntentKeys && intent.getBooleanExtra("wird_recreated", false)) return
+        processedIntentKeys.add(intentKey)
+        if (processedIntentKeys.size > 30) {
+            processedIntentKeys.iterator().let { if (it.hasNext()) { it.next(); it.remove() } }
+        }
+
+        // Navigate immediately to Shares screen so user sees it right away
+        navigate(WirdRoute.SHARES)
+
         viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                repository.ingestShareIntent(snapshot, context.contentResolver)
-            }
-            res.onSuccess { shareItem ->
-                val updated = listOf(shareItem) + _uiState.value.appState.shares
-                updateAppState { it.copy(shares = updated) }
-                withContext(Dispatchers.IO) { repository.saveShares(updated) }
-                navigate(WirdRoute.SHARES)
-                showToast("تم حفظ المشاركة في مشاركاتي.")
-            }.onFailure { err ->
-                showToast(err.message ?: "تعذر استلام المشاركة.")
+            // Wait for initial state load so loadInitialData() can NEVER overwrite this share
+            initialLoadComplete.await()
+            sharesMutex.withLock {
+                val res = withContext(Dispatchers.IO) {
+                    repository.ingestShareIntent(snapshot, context.contentResolver)
+                }
+                res.onSuccess { shareItem ->
+                    val currentShares = _uiState.value.appState.shares
+                    val updated = listOf(shareItem) + currentShares.filterNot { it.id == shareItem.id }
+                    updateAppState { it.copy(shares = updated) }
+                    withContext(Dispatchers.IO) { repository.saveShares(updated) }
+                    vibrate("success")
+                    showToast("تم حفظ المشاركة في مشاركاتي فوراً.")
+                }.onFailure { err ->
+                    showToast(err.message ?: "تعذر استلام المشاركة.")
+                }
             }
         }
     }
 
+    fun addManualShare(title: String, rawText: String): Boolean {
+        val cleanText = rawText.trim()
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() && cleanText.isBlank()) {
+            showToast("أدخل نصاً أو رابطاً للحفظ.")
+            return false
+        }
+        val detectedUrl = Regex("""https?://[^\s<>"']+""").find(cleanText)?.value
+            ?.trimEnd(')', ',', '.', '!', '?', '،', '؛') ?: ""
+        val share = ShareItem(
+            id = "share-${UUID.randomUUID().toString().replace("-", "").take(12)}",
+            title = cleanTitle.ifBlank {
+                cleanText.lines().firstOrNull { it.isNotBlank() }?.take(120) ?: "مشاركة محفوظة"
+            },
+            text = cleanText,
+            url = detectedUrl,
+            receivedAt = Instant.now().toString(),
+            savedTo = "shares",
+            attachments = emptyList()
+        )
+        viewModelScope.launch {
+            initialLoadComplete.await()
+            sharesMutex.withLock {
+                val updated = listOf(share) + _uiState.value.appState.shares
+                updateAppState { it.copy(shares = updated) }
+                withContext(Dispatchers.IO) { repository.saveShares(updated) }
+            }
+            vibrate("success")
+            showToast("تمت إضافة المشاركة إلى مشاركاتي.")
+        }
+        return true
+    }
+
     fun deleteShare(shareId: String) {
         viewModelScope.launch {
-            val remaining = withContext(Dispatchers.IO) {
-                repository.deleteShareWithMedia(shareId, _uiState.value.appState.shares)
+            initialLoadComplete.await()
+            sharesMutex.withLock {
+                val remaining = withContext(Dispatchers.IO) {
+                    repository.deleteShareWithMedia(shareId, _uiState.value.appState.shares)
+                }
+                updateAppState { it.copy(shares = remaining) }
             }
-            updateAppState { it.copy(shares = remaining) }
             showToast("حُذفت المشاركة ومرفقاتها.")
         }
     }
@@ -700,9 +844,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (destination == "shares") {
-            val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = "shares") else it }
-            updateAppState { it.copy(shares = updatedShares) }
-            viewModelScope.launch(Dispatchers.IO) { repository.saveShares(updatedShares) }
+            viewModelScope.launch {
+                initialLoadComplete.await()
+                sharesMutex.withLock {
+                    val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = "shares") else it }
+                    updateAppState { it.copy(shares = updatedShares) }
+                    withContext(Dispatchers.IO) { repository.saveShares(updatedShares) }
+                }
+            }
             showToast("ستبقى المشاركة في قسم مشاركاتي فقط.")
             return
         }
@@ -759,9 +908,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch(Dispatchers.IO) { repository.saveDhikrCounters(counters) }
             }
         }
-        val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = destination) else it }
-        updateAppState { it.copy(shares = updatedShares) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveShares(updatedShares) }
+        viewModelScope.launch {
+            initialLoadComplete.await()
+            sharesMutex.withLock {
+                val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = destination) else it }
+                updateAppState { it.copy(shares = updatedShares) }
+                withContext(Dispatchers.IO) { repository.saveShares(updatedShares) }
+            }
+        }
         showToast("حُفظت نسخة في ${destLabels[destination]}.")
     }
 
@@ -806,6 +960,20 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleHadithFavorite(id: String) {
+        vibrate("favorite")
+        val set = _uiState.value.appState.hadithFavorites.toMutableSet()
+        val added = if (id in set) {
+            set.remove(id); false
+        } else {
+            set.add(id); true
+        }
+        val updated = set.toList()
+        updateAppState { it.copy(hadithFavorites = updated) }
+        viewModelScope.launch(Dispatchers.IO) { repository.saveHadithFavorites(updated) }
+        showToast(if (added) "حُفظ الحديث في المفضلة." else "أُزيل الحديث من المفضلة.")
+    }
+
     fun addCustomHadith(text: String, narrator: String, category: String, sourcesText: String, grade: String): Boolean {
         val cleanText = text.trim()
         if (cleanText.isBlank()) {
@@ -836,11 +1004,51 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             grade = grade.trim(),
             addedAt = Instant.now().toString()
         )
-        val next = custom + newItem
+        val next = listOf(newItem) + custom
         updateAppState { it.copy(hadithsCustom = next) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveHadithsCustom(next) }
         showToast("تم حفظ الحديث على هذا الجهاز.")
         return true
+    }
+
+    fun editCustomHadith(id: String, text: String, narrator: String, category: String, sourcesText: String, grade: String): Boolean {
+        val cleanText = text.trim()
+        if (cleanText.isBlank()) {
+            showToast("أدخل نص الحديث.")
+            return false
+        }
+        val parsedSources = sourcesText.lines().mapNotNull { line ->
+            val trimmed = line.trim()
+            if (trimmed.isBlank()) null
+            else {
+                val parts = trimmed.split("·", "-", limit = 2).map { it.trim() }
+                HadithSource(parts.firstOrNull().orEmpty(), parts.getOrNull(1).orEmpty())
+            }
+        }
+        val next = _uiState.value.appState.hadithsCustom.map { item ->
+            if (item.id == id) item.copy(
+                category = category.trim().ifBlank { "الأحاديث المضافة" },
+                text = cleanText,
+                narrator = narrator.trim(),
+                sources = parsedSources,
+                grade = grade.trim()
+            ) else item
+        }
+        updateAppState { it.copy(hadithsCustom = next) }
+        viewModelScope.launch(Dispatchers.IO) { repository.saveHadithsCustom(next) }
+        showToast("تم تحديث الحديث.")
+        return true
+    }
+
+    fun deleteCustomHadith(id: String) {
+        val next = _uiState.value.appState.hadithsCustom.filterNot { it.id == id }
+        val nextFavs = _uiState.value.appState.hadithFavorites.filterNot { it == id }
+        updateAppState { it.copy(hadithsCustom = next, hadithFavorites = nextFavs) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveHadithsCustom(next)
+            repository.saveHadithFavorites(nextFavs)
+        }
+        showToast("تم حذف الحديث.")
     }
 
     // ---- Profile ----

@@ -5,12 +5,10 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -158,32 +154,23 @@ fun ProfileScreen(
                         }
                     }
 
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = profile.name.ifBlank { "مسلم يطلب السكينة" },
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.ink
                         )
-                        Text(
-                            text = profile.title.ifBlank { "رفيق وِرد اليومي" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.gold
-                        )
-                        val loc = listOf(profile.city, profile.country).filter { it.isNotBlank() }.joinToString("، ")
-                        if (loc.isNotBlank()) {
-                            Text(loc, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                        if (profile.motto.isNotBlank()) {
+                            Text(
+                                text = "«${profile.motto}»",
+                                fontFamily = AmiriFontFamily,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.accent
+                            )
                         }
                     }
                 }
 
-                if (profile.motto.isNotBlank()) {
-                    Text(
-                        text = "«${profile.motto}»",
-                        fontFamily = AmiriFontFamily,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.accent
-                    )
-                }
                 if (profile.about.isNotBlank()) {
                     Text(profile.about, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
                 }
@@ -222,18 +209,6 @@ fun ProfileScreen(
                 }
             }
         }
-
-        // Focused Spiritual Accordion
-        item {
-            ProfileFieldGroup(
-                title = "أورادي القرآنية والذكر",
-                fields = listOf(
-                    "خطة القرآن" to profile.quranPlan,
-                    "السورة المفضلة" to profile.favoriteSurah,
-                    "الذكر الأقرب" to profile.preferredDhikr
-                )
-            )
-        }
     }
 
     if (showEditDialog) {
@@ -249,67 +224,15 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileFieldGroup(
-    title: String,
-    fields: List<Pair<String, String>>
-) {
-    val colors = LocalWirdColors.current
-    var expanded by remember { mutableStateOf(false) }
-    val filledCount = fields.count { it.second.isNotBlank() }
-
-    WirdGlassCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                Text(
-                    "${ArabicFormatting.number(filledCount)} / ${ArabicFormatting.number(fields.size)} مكتملة",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted
-                )
-            }
-            Icon(
-                imageVector = if (expanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
-                contentDescription = title,
-                tint = colors.muted
-            )
-        }
-        AnimatedVisibility(visible = expanded) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                fields.forEach { (label, value) ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.surfaceStrong,
-                        border = BorderStroke(1.dp, colors.line)
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.gold)
-                            Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProfileEditDialog(
     initial: UserProfile,
     onSave: (UserProfile) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
-    var draft by remember(initial) { mutableStateOf(initial) }
+    var name by remember(initial) { mutableStateOf(initial.name) }
+    var about by remember(initial) { mutableStateOf(initial.about) }
+    var motto by remember(initial) { mutableStateOf(initial.motto) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -322,24 +245,41 @@ private fun ProfileEditDialog(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("تعديل بطاقة المسلم", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(draft.name, { draft = draft.copy(name = it) }, "الاسم")
-                WirdTextField(draft.title, { draft = draft.copy(title = it) }, "الوصف")
-                WirdTextField(draft.motto, { draft = draft.copy(motto = it) }, "الشعار الشخصي")
-                WirdTextField(draft.about, { draft = draft.copy(about = it) }, "نبذة شخصية", singleLine = false, minLines = 2)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdTextField(draft.city, { draft = draft.copy(city = it) }, "المدينة", modifier = Modifier.weight(1f))
-                    WirdTextField(draft.country, { draft = draft.copy(country = it) }, "البلد", modifier = Modifier.weight(1f))
-                }
-                WirdTextField(draft.quranPlan, { draft = draft.copy(quranPlan = it) }, "خطة القرآن")
-                WirdTextField(draft.favoriteSurah, { draft = draft.copy(favoriteSurah = it) }, "السورة المفضلة")
-                WirdTextField(draft.preferredDhikr, { draft = draft.copy(preferredDhikr = it) }, "الذكر الأقرب")
+                WirdTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = "الاسم",
+                    testTag = "profile_name_input"
+                )
+                WirdTextField(
+                    value = about,
+                    onValueChange = { about = it },
+                    label = "الوصف",
+                    singleLine = false,
+                    minLines = 3,
+                    testTag = "profile_about_input"
+                )
+                WirdTextField(
+                    value = motto,
+                    onValueChange = { motto = it },
+                    label = "شعار شخصي",
+                    testTag = "profile_motto_input"
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ البطاقة",
-                        onClick = { onSave(draft) },
+                        onClick = {
+                            onSave(
+                                initial.copy(
+                                    name = name.trim(),
+                                    about = about.trim(),
+                                    motto = motto.trim()
+                                )
+                            )
+                        },
                         modifier = Modifier.weight(1f).testTag("profile_save_button")
                     )
                     WirdSoftButton(text = "إلغاء", onClick = onDismiss)

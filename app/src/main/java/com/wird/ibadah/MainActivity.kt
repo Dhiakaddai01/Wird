@@ -51,6 +51,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            intent.putExtra("wird_intent_nonce", "${System.nanoTime()}")
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         setIntent(intent)
         viewModel.handleIncomingShareIntent(intent)
     }

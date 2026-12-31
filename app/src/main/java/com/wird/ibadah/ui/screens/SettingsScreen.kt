@@ -33,8 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.wird.ibadah.BuildConfig
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
+import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.NotificationCategorySetting
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.IslamicIcons
@@ -43,6 +45,7 @@ import com.wird.ibadah.ui.components.WirdFilterChip
 import com.wird.ibadah.ui.components.WirdGlassCard
 import com.wird.ibadah.ui.components.WirdSectionHeader
 import com.wird.ibadah.ui.components.WirdSoftButton
+import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.LocalWirdColors
 
@@ -61,7 +64,8 @@ fun SettingsScreen(
             "appearance" to true,
             "haptics" to false,
             "notifications" to true,
-            "home" to false
+            "home" to false,
+            "version" to true
         )
     }
 
@@ -268,6 +272,65 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // 5. App Version & Release Statistics
+        item {
+            val app = state.appState
+            val totalVerses = state.thematicGroups.sumOf { it.verses.size }
+            val totalHadiths = state.hadithCatalog.categories.sumOf { it.hadiths.size } + app.hadithsCustom.size
+            val totalDhikr = app.dhikrCounters.sumOf { it.total.coerceAtLeast(0) }
+            val enabledSections = WirdRoute.enabledEntries.size
+            val buildTypeLabel = if (BuildConfig.DEBUG) "تطوير (Debug)" else "إصدار نهائي (Release)"
+            val versionSummary = buildString {
+                appendLine("وِرد — الإصدار ${BuildConfig.VERSION_NAME} (بناء ${BuildConfig.VERSION_CODE})")
+                appendLine("المعرّف: ${BuildConfig.APPLICATION_ID}")
+                appendLine("البيئة: $buildTypeLabel · Android API ${Build.VERSION.SDK_INT}")
+                appendLine("الأقسام المفعّلة: $enabledSections")
+                appendLine("الآيات المنتقاة: $totalVerses · الأحاديث: $totalHadiths")
+                append("سجلاتك: ${app.dhikrCounters.size} عداد ذكر ($totalDhikr تسبيحة) · ${app.duaItems.size} دعاء · ${app.quranFavorites.size} آية مفضلة · ${app.hadithFavorites.size} حديث مفضل · ${app.challenges.size} تحدٍ · ${app.shares.size} مشاركة")
+            }
+
+            SettingsCard("إحصائيات إصدار التطبيق", expanded["version"] == true, { expanded["version"] = !(expanded["version"] ?: false) }) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WirdStatTile("v${BuildConfig.VERSION_NAME}", "رقم الإصدار", Modifier.weight(1f), highlightGold = true)
+                    WirdStatTile(ArabicFormatting.number(BuildConfig.VERSION_CODE), "رقم البناء", Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WirdStatTile(ArabicFormatting.number(totalVerses), "الآيات الموثّقة", Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(totalHadiths), "الأحاديث النبوية", Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WirdStatTile(ArabicFormatting.number(enabledSections), "الأقسام المفعّلة", Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(totalDhikr), "إجمالي التسبيحات", Modifier.weight(1f), highlightGold = true)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceStrong.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, colors.line)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("النوع: $buildTypeLabel", style = MaterialTheme.typography.bodySmall, color = colors.ink)
+                        Text("المعرّف: ${BuildConfig.APPLICATION_ID}", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        Text("نظام الجهاز: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        Text(
+                            "بياناتك المحفوظة: ${ArabicFormatting.number(app.duaItems.size)} دعاء · ${ArabicFormatting.number(app.quranFavorites.size)} آية مفضلة · ${ArabicFormatting.number(app.hadithFavorites.size)} حديث مفضل · ${ArabicFormatting.number(app.challenges.size)} تحدٍ · ${ArabicFormatting.number(app.ideaNotes.size)} مسودة · ${ArabicFormatting.number(app.shares.size)} مشاركة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.gold
+                        )
+                    }
+                }
+                WirdSoftButton(
+                    text = "نسخ ملخص الإصدار",
+                    icon = IslamicIcons.Copy,
+                    onClick = { viewModel.copyToClipboard("إحصائيات وِرد", versionSummary, "تم نسخ إحصائيات الإصدار") },
+                    modifier = Modifier.fillMaxWidth().testTag("copy_version_stats_button")
+                )
             }
         }
     }

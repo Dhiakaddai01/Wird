@@ -629,7 +629,15 @@ fun DuaEditDialog(
 @Composable
 fun ChallengeEditDialog(
     initial: ChallengeItem?,
-    onSave: (title: String, duration: Int, frequency: String, category: String, targetPerPeriod: Int) -> Unit,
+    onSave: (
+        title: String,
+        duration: Int,
+        frequency: String,
+        category: String,
+        targetPerPeriod: Int,
+        scheduledDays: List<Int>,
+        note: String
+    ) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
@@ -638,16 +646,20 @@ fun ChallengeEditDialog(
     var frequency by remember(initial) { mutableStateOf(initial?.frequency?.takeIf { it in ChallengeLogic.frequencyLabels } ?: "daily") }
     var category by remember(initial) { mutableStateOf(initial?.category?.takeIf { it in ChallengeLogic.categoryLabels } ?: "dhikr") }
     var targetText by remember(initial) { mutableStateOf((initial?.targetPerPeriod ?: 1).toString()) }
+    var scheduledDays by remember(initial) {
+        mutableStateOf((initial?.scheduledDays?.filter { it in 1..7 }?.distinct()?.ifEmpty { listOf(1, 2, 3, 4, 5, 6, 7) } ?: listOf(1, 2, 3, 4, 5, 6, 7)).toSet())
+    }
+    var note by remember(initial) { mutableStateOf(initial?.note.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val durationLabel = when (frequency) {
         "weekly" -> "عدد الأسابيع"
         "count" -> "الهدف الإجمالي بالعدد"
-        else -> "المدة بالأيام"
+        else -> "عدد المرات المستهدفة"
     }
     val targetLabel = when (frequency) {
         "weekly" -> "مرات الإنجاز أسبوعياً"
-        else -> "مرات الإنجاز يومياً"
+        else -> "مرات الإنجاز في اليوم"
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -663,7 +675,7 @@ fun ChallengeEditDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(if (initial == null) "إضافة تحدٍ جديد" else "تعديل التحدي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(if (initial == null) "إضافة تحدٍ واقعي" else "تعديل التحدي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان التحدي", testTag = "challenge_title_input")
 
                 Text("التصنيف", style = MaterialTheme.typography.labelLarge, color = colors.muted)
@@ -691,6 +703,28 @@ fun ChallengeEditDialog(
                     }
                 }
 
+                if (frequency == "daily") {
+                    Text("أيام الالتزام الأسبوعية", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WirdFilterChip("كل يوم", selected = scheduledDays.size == 7, onClick = { scheduledDays = (1..7).toSet() })
+                        WirdFilterChip("الاثنين والخميس", selected = scheduledDays == setOf(1, 4), onClick = { scheduledDays = setOf(1, 4) })
+                        WirdFilterChip("الجمعة فقط", selected = scheduledDays == setOf(5), onClick = { scheduledDays = setOf(5) })
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChallengeLogic.weekdayOptions.forEach { (dayIso, dayLabel) ->
+                            val picked = dayIso in scheduledDays
+                            WirdFilterChip(
+                                label = dayLabel,
+                                selected = picked,
+                                onClick = {
+                                    scheduledDays = if (picked && scheduledDays.size > 1) scheduledDays - dayIso
+                                    else scheduledDays + dayIso
+                                }
+                            )
+                        }
+                    }
+                }
+
                 WirdTextField(
                     value = duration,
                     onValueChange = { duration = it.filter(Char::isDigit); errorMsg = null },
@@ -707,6 +741,15 @@ fun ChallengeEditDialog(
                     )
                 }
 
+                WirdTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = "النية أو وقت التنفيذ المفضل (اختياري)",
+                    singleLine = false,
+                    minLines = 2,
+                    testTag = "challenge_note_input"
+                )
+
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
@@ -719,7 +762,15 @@ fun ChallengeEditDialog(
                                 parsedDuration < 1 -> errorMsg = "أدخل هدفاً أو مدة أكبر من صفر"
                                 parsedTarget < 1 || parsedTarget > 50 -> errorMsg = "اجعل مرات الإنجاز بين ١ و ٥٠"
                                 else -> {
-                                    onSave(title.trim(), parsedDuration, frequency, category, parsedTarget)
+                                    onSave(
+                                        title.trim(),
+                                        parsedDuration,
+                                        frequency,
+                                        category,
+                                        parsedTarget,
+                                        scheduledDays.toList().sorted(),
+                                        note.trim()
+                                    )
                                     onDismiss()
                                 }
                             }

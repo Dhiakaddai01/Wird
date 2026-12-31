@@ -119,6 +119,7 @@ class WirdRepository(private val context: Context) {
             challenges = readJsonFile("challenges/active", ListSerializer(ChallengeItem.serializer()), emptyList()),
             achievementBadges = readJsonFile("achievements/badges", ListSerializer(String.serializer()), emptyList()),
             hadithsCustom = readJsonFile("hadiths/custom", ListSerializer(HadithItem.serializer()), emptyList()),
+            hadithFavorites = readJsonFile("hadiths/favorites", ListSerializer(String.serializer()), emptyList()),
             ideaNotes = readJsonFile("ideas/notes", ListSerializer(IdeaNote.serializer()), emptyList()),
             shares = readJsonFile("shares/items", ListSerializer(ShareItem.serializer()), emptyList()),
             quranFavorites = readJsonFile("quran/favorites", ListSerializer(QuranFavorite.serializer()), emptyList()),
@@ -155,6 +156,9 @@ class WirdRepository(private val context: Context) {
 
     fun saveHadithsCustom(list: List<HadithItem>) =
         writeJsonFile("hadiths/custom", ListSerializer(HadithItem.serializer()), list)
+
+    fun saveHadithFavorites(list: List<String>) =
+        writeJsonFile("hadiths/favorites", ListSerializer(String.serializer()), list)
 
     fun saveIdeaNotes(list: List<IdeaNote>) =
         writeJsonFile("ideas/notes", ListSerializer(IdeaNote.serializer()), list)
@@ -219,39 +223,84 @@ class WirdRepository(private val context: Context) {
             return Result.failure(IllegalArgumentException("unsupported"))
         }
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().trim()
-        val extraText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
-        val uris = mutableListOf<Uri>()
+        val extraTextParts = mutableListOf<String>()
+        intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let {
+            extraTextParts.add(it)
+        }
+        // Fallback to EXTRA_HTML_TEXT stripped cleanly if plain text missing
+        if (extraTextParts.isEmpty()) {
+            intent.getStringExtra(Intent.EXTRA_HTML_TEXT)
+                ?.replace(Regex("<[^>]+>"), " ")
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { extraTextParts.add(it) }
+        }
+
+        val uris = LinkedHashSet<Uri>()
         if (action == Intent.ACTION_SEND) {
             @Suppress("DEPRECATION")
             val single = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
             if (single != null) uris.add(single)
+            // Some apps wrongly put a list inside ACTION_SEND
+            @Suppress("DEPRECATION")
+            val maybeList = runCatching { intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()
+            if (maybeList != null) uris.addAll(maybeList)
         } else {
             @Suppress("DEPRECATION")
             val list = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
             if (list != null) uris.addAll(list)
+            @Suppress("DEPRECATION")
+            val maybeSingle = runCatching { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()
+            if (maybeSingle != null) uris.add(maybeSingle)
         }
-        if (uris.size > MAX_SHARED_FILES) {
-            return Result.failure(IllegalStateException("يمكن مشاركة أربع مرفقات كحد أقصى في المرة الواحدة."))
+
+        // Always inspect ClipData too (used by Chrome, Files, Telegram, WhatsApp, Gallery)
+        val clip = intent.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                val item = clip.getItemAt(i) ?: continue
+                item.uri?.let { uris.add(it) }
+                val clipText = item.text?.toString()?.trim().orEmpty()
+                if (clipText.isNotBlank() && extraTextParts.none { it == clipText }) {
+                    extraTextParts.add(clipText)
+                }
+            }
         }
+
+        val combinedText = extraTextParts.joinToString("\n").trim()
         val attachments = mutableListOf<SharedAttachment>()
-        for (uri in uris) {
-            val saved = saveSharedUri(uri, resolver) ?: return Result.failure(IllegalStateException("تعذر حفظ نوع الملف أو حجمه."))
-            attachments.add(saved)
+        val skippedCount = if (uris.size > MAX_SHARED_FILES) uris.size - MAX_SHARED_FILES else 0
+        for (uri in uris.take(MAX_SHARED_FILES)) {
+            val saved = runCatching { saveSharedUri(uri, resolver) }.getOrNull()
+            if (saved != null) {
+                attachments.add(saved)
+            }
         }
-        val detectedUrl = Regex("""https?://[^\s<>"']+""").find(extraText)?.value
+
+        val detectedUrl = Regex("""https?://[^\s<>"']+""").find(combinedText)?.value
             ?.trimEnd(')', ',', '.', '!', '?', '،', '؛') ?: ""
-        if (subject.isBlank() && extraText.isBlank() && attachments.isEmpty()) {
-            return Result.failure(IllegalArgumentException("لم يصل محتوى قابل للحفظ."))
+        if (subject.isBlank() && combinedText.isBlank() && attachments.isEmpty()) {
+            return if (uris.isNotEmpty()) {
+                Result.failure(IllegalStateException("تعذر قراءة الملفات المشاركة أو تجاوز حجمها 8 ميجابايت."))
+            } else {
+                Result.failure(IllegalArgumentException("لم يصل محتوى قابل للحفظ."))
+            }
         }
-        val derivedTitle = subject.ifBlank {
-            extraText.lines().firstOrNull { it.isNotBlank() }?.take(120)
+
+        val baseTitle = subject.ifBlank {
+            combinedText.lines().firstOrNull { it.isNotBlank() }?.take(120)
                 ?: attachments.firstOrNull()?.name
                 ?: "مشاركة واردة"
         }
+        val finalText = if (skippedCount > 0) {
+            "$combinedText\n(ملاحظة: تم حفظ أول $MAX_SHARED_FILES مرفقات فقط)".trim()
+        } else combinedText
+
         val share = ShareItem(
             id = "share-${UUID.randomUUID().toString().replace("-", "").take(12)}",
-            title = derivedTitle,
-            text = extraText,
+            title = baseTitle,
+            text = finalText,
             url = detectedUrl,
             receivedAt = Instant.now().toString(),
             savedTo = "shares",
@@ -261,6 +310,8 @@ class WirdRepository(private val context: Context) {
     }
 
     private fun saveSharedUri(uri: Uri, resolver: ContentResolver): SharedAttachment? {
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme != "content" && scheme != "file") return null
         val mime = resolver.getType(uri) ?: "application/octet-stream"
         val ext = when (mime.lowercase()) {
             "image/jpeg", "image/jpg", "image/pjpeg" -> ".jpg"
@@ -280,14 +331,28 @@ class WirdRepository(private val context: Context) {
             else -> if (mime.startsWith("image/")) ".jpg" else if (mime.startsWith("video/")) ".mp4" else ".bin"
         }
         var displayName = "ملف$ext"
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) displayName = cursor.getString(idx) ?: displayName
+        runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) displayName = cursor.getString(idx)?.takeIf { it.isNotBlank() } ?: displayName
+                }
             }
         }
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-        if (bytes.size > MAX_SHARED_FILE_BYTES) return null
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > MAX_SHARED_FILE_BYTES) return null
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        } ?: return null
+        if (bytes.isEmpty()) return null
         val hex = UUID.randomUUID().toString().replace("-", "")
         val id = "$hex$ext"
         File(sharedMediaDir, id).writeBytes(bytes)

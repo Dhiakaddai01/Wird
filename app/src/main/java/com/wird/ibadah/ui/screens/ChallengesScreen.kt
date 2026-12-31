@@ -53,6 +53,7 @@ import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.ChallengeDayDot
 import com.wird.ibadah.domain.ChallengeLogic
+import com.wird.ibadah.domain.ChallengeProgress
 import com.wird.ibadah.domain.ChallengeTemplate
 import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.ui.components.ChallengeEditDialog
@@ -71,9 +72,11 @@ import com.wird.ibadah.ui.theme.LocalWirdColors
 
 private enum class ChallengeFilter(val label: String) {
     ALL("الكل"),
-    ACTIVE("النشطة"),
+    DUE_TODAY("المطلوبة اليوم"),
     DONE_TODAY("المنجزة اليوم"),
-    PAUSED("المتوقفة")
+    GRACE("أيام عذر"),
+    COMPLETED("مكتملة"),
+    PAUSED("متوقفة")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -92,16 +95,39 @@ fun ChallengesScreen(
     val progressById = remember(challenges, today) {
         challenges.associate { it.id to ChallengeLogic.computeProgress(it, today) }
     }
-    val activeCount = challenges.count { !it.paused }
-    val doneTodayCount = challenges.count { !it.paused && progressById[it.id]?.doneToday == true }
-    val topStreak = progressById.values.maxOfOrNull { it.currentStreak } ?: 0
+    val activeChallenges = challenges.filter { !it.paused }
+    val dueTodayRemaining = activeChallenges.count {
+        val p = progressById[it.id]
+        p != null && p.isDueToday && !p.doneToday && !p.graceToday && !p.isCompleted
+    }
+    val doneTodayCount = activeChallenges.count { progressById[it.id]?.doneToday == true }
+    val avgConsistency = remember(activeChallenges, progressById) {
+        if (activeChallenges.isEmpty()) 0
+        else activeChallenges.map { progressById[it.id]?.consistencyPercent ?: 0 }.average().toInt()
+    }
 
     val filtered = remember(challenges, activeFilter, progressById) {
-        when (activeFilter) {
+        val base = when (activeFilter) {
             ChallengeFilter.ALL -> challenges
-            ChallengeFilter.ACTIVE -> challenges.filter { !it.paused }
+            ChallengeFilter.DUE_TODAY -> challenges.filter {
+                val p = progressById[it.id]
+                !it.paused && p != null && p.isDueToday && !p.doneToday && !p.graceToday && !p.isCompleted
+            }
             ChallengeFilter.DONE_TODAY -> challenges.filter { !it.paused && progressById[it.id]?.doneToday == true }
+            ChallengeFilter.GRACE -> challenges.filter { (progressById[it.id]?.graceToday == true) || it.graceDates.isNotEmpty() }
+            ChallengeFilter.COMPLETED -> challenges.filter { progressById[it.id]?.isCompleted == true }
             ChallengeFilter.PAUSED -> challenges.filter { it.paused }
+        }
+        // Smart realistic ordering: due today first -> rest/grace -> done today -> completed -> paused
+        base.sortedBy { item ->
+            val p = progressById[item.id]
+            when {
+                item.paused -> 4
+                p?.isCompleted == true -> 3
+                p?.doneToday == true -> 2
+                p?.graceToday == true || p?.isDueToday == false -> 1
+                else -> 0
+            }
         }
     }
 
@@ -115,9 +141,9 @@ fun ChallengesScreen(
         item {
             WirdSectionBanner(
                 imageRes = R.drawable.section_challenge_rug,
-                eyebrow = "تدرج وثبات",
+                eyebrow = "تدرج واقعي وثبات",
                 title = "التحديات اليومية",
-                subtitle = "التزم بخطوات صغيرة ثابتة مع سلاسل الإنجاز وتقويم أسبوعي وقوالب جاهزة.",
+                subtitle = "جدول أيامك بواقعية، واحمِ سلسلتك بأيام الراحة أو العذر، وتابع نسبة التزامك الحقيقية.",
                 creditLabel = "Wikimedia Commons — Prayer Rug",
                 creditUrl = "https://commons.wikimedia.org/wiki/Category:Prayer_rugs",
                 trailingAction = {
@@ -141,9 +167,9 @@ fun ChallengesScreen(
 
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WirdStatTile(ArabicFormatting.number(activeCount), "النشطة", Modifier.weight(1f))
+                WirdStatTile(ArabicFormatting.number(dueTodayRemaining), "متبقٍ اليوم", Modifier.weight(1f))
                 WirdStatTile(ArabicFormatting.number(doneTodayCount), "منجزة اليوم", Modifier.weight(1f))
-                WirdStatTile(ArabicFormatting.number(topStreak), "أعلى سلسلة", Modifier.weight(1f), highlightGold = true)
+                WirdStatTile("${ArabicFormatting.number(avgConsistency)}%", "نسبة الالتزام", Modifier.weight(1f), highlightGold = true)
             }
         }
 
@@ -170,9 +196,9 @@ fun ChallengesScreen(
                     icon = IslamicIcons.HilalFlag,
                     title = if (challenges.isEmpty()) "لا توجد تحديات حالية" else "لا توجد تحديات مطابقة",
                     subtitle = if (challenges.isEmpty()) {
-                        "اختر قالباً إسلامياً جاهزاً أو أضف تحدياً خاصاً بك."
+                        "اختر قالباً إسلامياً واقعياً أو أضف تحدياً مخصصاً لأيام أسبوعك."
                     } else {
-                        "بدّل التصفية لعرض تحديات أخرى."
+                        "بدّل التصفية لعرض بقية التحديات."
                     }
                 )
             }
@@ -180,7 +206,11 @@ fun ChallengesScreen(
             items(filtered, key = { it.id }) { item ->
                 val progress = progressById[item.id] ?: ChallengeLogic.computeProgress(item, today)
                 val catLabel = ChallengeLogic.categoryLabels[item.category] ?: "ذكر"
-                val freqLabel = ChallengeLogic.frequencyLabels[item.frequency] ?: "يومي"
+                val schedLabel = if (item.frequency == "daily") {
+                    ChallengeLogic.formatScheduledDaysLabel(item.scheduledDays)
+                } else {
+                    ChallengeLogic.frequencyLabels[item.frequency] ?: "أسبوعي"
+                }
                 val catColor = categoryTint(item.category, colors.accent, colors.gold, colors.isDark)
                 val cardShape = RoundedCornerShape(24.dp)
 
@@ -198,11 +228,12 @@ fun ChallengesScreen(
                         .clip(cardShape)
                         .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
                         .border(
-                            width = if (progress.doneToday || progress.isCompleted) 1.3.dp else 1.dp,
+                            width = if (progress.doneToday || progress.isCompleted || progress.graceToday) 1.3.dp else 1.dp,
                             brush = Brush.linearGradient(
                                 when {
                                     progress.isCompleted -> listOf(colors.gold.copy(alpha = 0.85f), colors.gold.copy(alpha = 0.25f))
                                     progress.doneToday -> listOf(colors.accent.copy(alpha = 0.7f), colors.glassRimBottom)
+                                    progress.graceToday -> listOf(colors.gold.copy(alpha = 0.55f), colors.glassRimBottom)
                                     else -> listOf(colors.glassRimTop, colors.glassRimBottom)
                                 }
                             ),
@@ -227,11 +258,13 @@ fun ChallengesScreen(
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState())
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = catColor.copy(alpha = if (colors.isDark) 0.20f else 0.13f),
+                                    color = catColor.copy(alpha = if (colors.isDark) 0.18f else 0.12f),
                                     border = BorderStroke(1.dp, catColor.copy(alpha = 0.45f))
                                 ) {
                                     Text(
@@ -247,9 +280,10 @@ fun ChallengesScreen(
                                     border = BorderStroke(1.dp, colors.line)
                                 ) {
                                     Text(
-                                        text = freqLabel,
+                                        text = schedLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.muted,
+                                        maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -294,17 +328,44 @@ fun ChallengesScreen(
                             }
                         }
 
-                        // Title & progress label
+                        // Title & realistic summary
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(item.title, style = MaterialTheme.typography.titleLarge, color = colors.ink)
                             Text(
-                                text = challengeProgressSummary(item, progress.doneCount, progress.goalCount, progress.todayCount, progress.targetPerPeriod),
+                                text = challengeProgressSummary(item, progress),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (item.paused) colors.gold else colors.muted
+                                color = when {
+                                    item.paused || progress.graceToday -> colors.gold
+                                    !progress.isDueToday && item.frequency == "daily" -> colors.accent
+                                    else -> colors.muted
+                                }
                             )
+                            if (item.note.isNotBlank()) {
+                                Text(
+                                    text = "النية / الوقت: ${item.note}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
-                        // 7-day mini weekly calendar strip
+                        // Realistic mini metrics bar
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MiniMetricPill("التزام ${ArabicFormatting.number(progress.consistencyPercent)}%", colors.accent, Modifier.weight(1f))
+                            MiniMetricPill("أعلى ${ArabicFormatting.number(progress.bestStreak)}", colors.gold, Modifier.weight(1f))
+                            if (progress.graceCount > 0) {
+                                MiniMetricPill("عذر ${ArabicFormatting.number(progress.graceCount)}", colors.muted, Modifier.weight(1f))
+                            } else if (progress.remainingDays != null) {
+                                MiniMetricPill("متبقٍ ${ArabicFormatting.number(progress.remainingDays)}", colors.muted, Modifier.weight(1f))
+                            }
+                        }
+
+                        // 7-day mini weekly calendar strip with Done / Grace / Rest / Due status
                         WeeklyDotsStrip(dots = progress.lastSevenDays)
 
                         WirdProgressMeter(
@@ -312,17 +373,17 @@ fun ChallengesScreen(
                             fillColor = when {
                                 progress.isCompleted -> colors.gold
                                 progress.doneToday -> colors.accentDeep
+                                progress.graceToday -> colors.gold
                                 else -> colors.accent
                             }
                         )
 
-                        // Flexible action buttons
+                        // Flexible action buttons including real-life Grace / Rest day toggle
                         ChallengeActionRow(
                             item = item,
-                            doneToday = progress.doneToday,
-                            todayCount = progress.todayCount,
-                            targetPerPeriod = progress.targetPerPeriod,
+                            progress = progress,
                             onPrimary = { viewModel.toggleChallengeDoneToday(item.id) },
+                            onGrace = { viewModel.toggleChallengeGraceToday(item.id) },
                             onUndo = { viewModel.undoChallengeToday(item.id) }
                         )
                     }
@@ -334,13 +395,15 @@ fun ChallengesScreen(
     if (showAddDialog) {
         ChallengeEditDialog(
             initial = null,
-            onSave = { title, duration, frequency, category, targetPerPeriod ->
+            onSave = { title, duration, frequency, category, targetPerPeriod, scheduledDays, note ->
                 viewModel.addOrEditChallenge(
                     title = title,
                     duration = duration,
                     frequency = frequency,
                     category = category,
-                    targetPerPeriod = targetPerPeriod
+                    targetPerPeriod = targetPerPeriod,
+                    scheduledDays = scheduledDays,
+                    note = note
                 )
             },
             onDismiss = { showAddDialog = false }
@@ -356,26 +419,43 @@ fun ChallengesScreen(
     }
 }
 
+@Composable
+private fun MiniMetricPill(text: String, tint: Color, modifier: Modifier = Modifier) {
+    val colors = LocalWirdColors.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = colors.surfaceStrong.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, colors.line)
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+            Text(text = text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 private fun challengeProgressSummary(
     item: ChallengeItem,
-    doneCount: Int,
-    goalCount: Int,
-    todayCount: Int,
-    targetPerPeriod: Int
+    progress: ChallengeProgress
 ): String {
     val unit = when (item.frequency) {
         "weekly" -> "أسبوع"
         "count" -> "مرة"
-        else -> "يوم"
+        else -> "مرة"
     }
     return buildString {
-        append("${ArabicFormatting.number(doneCount)} من ${ArabicFormatting.number(goalCount)} $unit")
-        if (item.frequency == "daily" && targetPerPeriod > 1) {
-            append(" · اليوم: ${ArabicFormatting.number(todayCount)}/${ArabicFormatting.number(targetPerPeriod)}")
-        } else if (item.frequency == "count" && todayCount > 0) {
-            append(" · اليوم: +${ArabicFormatting.number(todayCount)}")
+        append("${ArabicFormatting.number(progress.doneCount)} من ${ArabicFormatting.number(progress.goalCount)} $unit")
+        if (item.frequency == "daily" && progress.targetPerPeriod > 1) {
+            append(" · اليوم: ${ArabicFormatting.number(progress.todayCount)}/${ArabicFormatting.number(progress.targetPerPeriod)}")
+        } else if (item.frequency == "count" && progress.todayCount > 0) {
+            append(" · اليوم: +${ArabicFormatting.number(progress.todayCount)}")
         }
-        if (item.paused) append(" · متوقف مؤقتاً")
+        when {
+            item.paused -> append(" · متوقف مؤقتاً")
+            progress.isCompleted -> append(" · اكتمل الهدف بحمد الله")
+            progress.graceToday -> append(" · يوم راحة/عذر (السلسلة محفوظة)")
+            item.frequency == "daily" && !progress.isDueToday -> append(" · ليس من أيامك المجدولة اليوم")
+        }
     }
 }
 
@@ -398,24 +478,38 @@ private fun WeeklyDotsStrip(dots: List<ChallengeDayDot>) {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(26.dp)
                         .clip(CircleShape)
                         .background(
                             when {
                                 dot.done -> colors.accentDeep
-                                dot.isToday -> colors.gold.copy(alpha = 0.2f)
+                                dot.isGrace -> colors.gold.copy(alpha = 0.25f)
+                                !dot.isScheduled -> Color.Transparent
+                                dot.isToday -> colors.gold.copy(alpha = 0.14f)
                                 else -> colors.line.copy(alpha = 0.35f)
                             }
                         )
                         .border(
-                            width = if (dot.isToday) 1.4.dp else 0.dp,
-                            color = if (dot.isToday) colors.gold else Color.Transparent,
+                            width = when {
+                                dot.isToday -> 1.5.dp
+                                dot.isGrace -> 1.dp
+                                !dot.isScheduled -> 1.dp
+                                else -> 0.dp
+                            },
+                            color = when {
+                                dot.isToday -> colors.gold
+                                dot.isGrace -> colors.gold.copy(alpha = 0.7f)
+                                !dot.isScheduled -> colors.line.copy(alpha = 0.5f)
+                                else -> Color.Transparent
+                            },
                             shape = CircleShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (dot.done) {
-                        IslamicStarMedallion(size = 10.dp, color = Color(0xFFF6FBFA), filled = true)
+                    when {
+                        dot.done -> IslamicStarMedallion(size = 11.dp, color = Color(0xFFF6FBFA), filled = true)
+                        dot.isGrace -> Text("ع", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.gold)
+                        !dot.isScheduled -> Text("·", style = MaterialTheme.typography.labelSmall, color = colors.muted.copy(alpha = 0.55f))
                     }
                 }
                 Text(
@@ -423,7 +517,11 @@ private fun WeeklyDotsStrip(dots: List<ChallengeDayDot>) {
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = if (dot.isToday) FontWeight.Bold else FontWeight.Normal
                     ),
-                    color = if (dot.isToday) colors.gold else colors.muted
+                    color = when {
+                        dot.isToday -> colors.gold
+                        !dot.isScheduled -> colors.muted.copy(alpha = 0.55f)
+                        else -> colors.muted
+                    }
                 )
             }
         }
@@ -433,10 +531,9 @@ private fun WeeklyDotsStrip(dots: List<ChallengeDayDot>) {
 @Composable
 private fun ChallengeActionRow(
     item: ChallengeItem,
-    doneToday: Boolean,
-    todayCount: Int,
-    targetPerPeriod: Int,
+    progress: ChallengeProgress,
     onPrimary: () -> Unit,
+    onGrace: () -> Unit,
     onUndo: () -> Unit
 ) {
     Row(
@@ -454,7 +551,7 @@ private fun ChallengeActionRow(
                         .weight(1f)
                         .testTag("challenge_check_${item.id}")
                 )
-                if (todayCount > 0) {
+                if (progress.todayCount > 0) {
                     WirdSoftButton(
                         text = "تراجع",
                         icon = IslamicIcons.Undo,
@@ -463,9 +560,9 @@ private fun ChallengeActionRow(
                     )
                 }
             }
-            item.frequency == "daily" && targetPerPeriod > 1 && !doneToday -> {
+            item.frequency == "daily" && progress.targetPerPeriod > 1 && !progress.doneToday -> {
                 WirdAccentButton(
-                    text = "تسجيل (${ArabicFormatting.number(todayCount)}/${ArabicFormatting.number(targetPerPeriod)})",
+                    text = "تسجيل (${ArabicFormatting.number(progress.todayCount)}/${ArabicFormatting.number(progress.targetPerPeriod)})",
                     icon = IslamicIcons.Plus,
                     enabled = !item.paused,
                     onClick = onPrimary,
@@ -473,16 +570,23 @@ private fun ChallengeActionRow(
                         .weight(1f)
                         .testTag("challenge_check_${item.id}")
                 )
-                if (todayCount > 0) {
+                if (progress.todayCount > 0) {
                     WirdSoftButton(
                         text = "تراجع",
                         icon = IslamicIcons.Undo,
                         enabled = !item.paused,
                         onClick = onUndo
                     )
+                } else {
+                    WirdSoftButton(
+                        text = if (progress.graceToday) "إلغاء العذر" else "يوم عذر",
+                        enabled = !item.paused,
+                        onClick = onGrace,
+                        modifier = Modifier.testTag("challenge_grace_${item.id}")
+                    )
                 }
             }
-            doneToday -> {
+            progress.doneToday -> {
                 WirdSoftButton(
                     text = if (item.frequency == "weekly") "أُنجز هذا الأسبوع · تراجع" else "أُنجز اليوم · تراجع",
                     icon = IslamicIcons.CheckCircle,
@@ -495,14 +599,22 @@ private fun ChallengeActionRow(
             }
             else -> {
                 WirdAccentButton(
-                    text = if (item.frequency == "weekly") "تسجيل إنجاز الأسبوع" else "تسجيل إنجاز اليوم",
+                    text = if (item.frequency == "weekly") "إنجاز الأسبوع" else "إنجاز اليوم",
                     icon = IslamicIcons.CheckCircle,
                     enabled = !item.paused,
                     onClick = onPrimary,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .testTag("challenge_check_${item.id}")
                 )
+                if (item.frequency == "daily") {
+                    WirdSoftButton(
+                        text = if (progress.graceToday) "إلغاء العذر" else "راحة/عذر",
+                        enabled = !item.paused,
+                        onClick = onGrace,
+                        modifier = Modifier.testTag("challenge_grace_${item.id}")
+                    )
+                }
             }
         }
     }
@@ -513,6 +625,7 @@ private fun categoryTint(category: String, accent: Color, gold: Color, isDark: B
     "dhikr" -> accent
     "dua" -> if (isDark) Color(0xFF9AC5F4) else Color(0xFF285F9E)
     "prayer" -> gold
+    "fasting" -> if (isDark) Color(0xFF81D4FA) else Color(0xFF0277BD)
     "charity" -> if (isDark) Color(0xFFF0B27A) else Color(0xFFB35D1E)
     "character" -> if (isDark) Color(0xFFD2B4DE) else Color(0xFF6C3E82)
     else -> accent
@@ -547,8 +660,8 @@ private fun ChallengeTemplatesSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("قوالب تحديات إسلامية", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                    Text("اختر قالباً لإضافته مباشرة إلى قائمة تحدياتك", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                    Text("قوالب تحديات واقعية", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                    Text("اختر قالباً مجدولاً يناسب روتينك اليومي", style = MaterialTheme.typography.labelSmall, color = colors.muted)
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
@@ -565,7 +678,11 @@ private fun ChallengeTemplatesSheet(
                 items(ChallengeLogic.templates, key = { it.id }) { tpl ->
                     val added = tpl.title in existingTitles
                     val catLabel = ChallengeLogic.categoryLabels[tpl.category] ?: "ذكر"
-                    val freqLabel = ChallengeLogic.frequencyLabels[tpl.frequency] ?: "يومي"
+                    val schedLabel = if (tpl.frequency == "daily") {
+                        ChallengeLogic.formatScheduledDaysLabel(tpl.scheduledDays)
+                    } else {
+                        ChallengeLogic.frequencyLabels[tpl.frequency] ?: "يومي"
+                    }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -597,7 +714,7 @@ private fun ChallengeTemplatesSheet(
                                     color = colors.muted
                                 )
                                 Text(
-                                    text = "$catLabel · $freqLabel · ${ArabicFormatting.number(tpl.duration)} ${if (tpl.frequency == "weekly") "أسابيع" else "يوم"}",
+                                    text = "$catLabel · $schedLabel · ${ArabicFormatting.number(tpl.duration)} ${if (tpl.frequency == "weekly") "أسابيع" else "مرة"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.gold
                                 )

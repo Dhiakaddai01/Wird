@@ -2,11 +2,13 @@ package com.wird.ibadah.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -23,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
@@ -68,11 +71,13 @@ fun QuranFavoritesScreen(
                     WirdFilterChip(
                         label = "شبكة",
                         selected = layout == "grid",
+                        testTag = "quran_fav_grid_button",
                         onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(favoriteVerseLayout = "grid") } }
                     )
                     WirdFilterChip(
                         label = "قائمة",
-                        selected = layout == "list",
+                        selected = layout != "grid",
+                        testTag = "quran_fav_list_button",
                         onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(favoriteVerseLayout = "list") } }
                     )
                 }
@@ -86,25 +91,32 @@ fun QuranFavoritesScreen(
                 subtitle = "اضغط على أيقونة القلب في آية اليوم أو مكتبة الآيات لحفظها هنا."
             )
         } else if (layout == "grid") {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(240.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(favorites, key = { it.id }) { fav ->
-                    FavoriteVerseCard(fav = fav, viewModel = viewModel)
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columns = if (maxWidth >= 640.dp) GridCells.Adaptive(210.dp) else GridCells.Fixed(2)
+                LazyVerticalGrid(
+                    columns = columns,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("quran_fav_grid"),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(favorites, key = { it.id }) { fav ->
+                        FavoriteVerseCard(fav = fav, compact = true, viewModel = viewModel)
+                    }
                 }
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("quran_fav_list"),
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(favorites, key = { it.id }) { fav ->
-                    FavoriteVerseCard(fav = fav, viewModel = viewModel)
+                    FavoriteVerseCard(fav = fav, compact = false, viewModel = viewModel)
                 }
             }
         }
@@ -114,50 +126,111 @@ fun QuranFavoritesScreen(
 @Composable
 private fun FavoriteVerseCard(
     fav: QuranFavorite,
+    compact: Boolean,
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (compact) Modifier.heightIn(min = 178.dp) else Modifier),
+        shape = RoundedCornerShape(if (compact) 20.dp else 22.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.line)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "﴿ ${fav.text} ﴾",
-                fontFamily = AmiriFontFamily,
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.ink
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        if (compact) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "سورة ${fav.surah} · آية ${ArabicFormatting.number(fav.ayah)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.accent
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (fav.category.isNotBlank()) {
-                        Text(fav.category, style = MaterialTheme.typography.labelSmall, color = colors.gold)
+                        Text(
+                            text = fav.category,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.gold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "﴿ ${fav.text} ﴾",
+                        fontFamily = AmiriFontFamily,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.ink,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "${fav.surah} · ${ArabicFormatting.number(fav.ayah)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (colors.isDark) colors.accent else colors.accentDeep,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        IconButton(
+                            onClick = {
+                                viewModel.copyToClipboard(fav.surah, "${fav.text}\n[سورة ${fav.surah}: ${fav.ayah}]", "تم نسخ الآية")
+                            }
+                        ) {
+                            Icon(IslamicIcons.Copy, contentDescription = "نسخ الآية", tint = colors.muted)
+                        }
+                        IconButton(onClick = { viewModel.toggleVerseFavorite(fav.id) }) {
+                            Icon(IslamicIcons.HeartFilled, contentDescription = "إزالة من المفضلة", tint = colors.danger)
+                        }
                     }
                 }
-                Row {
-                    IconButton(
-                        onClick = {
-                            viewModel.copyToClipboard(fav.surah, "${fav.text}\n[سورة ${fav.surah}: ${fav.ayah}]", "تم نسخ الآية")
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "﴿ ${fav.text} ﴾",
+                    fontFamily = AmiriFontFamily,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "سورة ${fav.surah} · آية ${ArabicFormatting.number(fav.ayah)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (colors.isDark) colors.accent else colors.accentDeep
+                        )
+                        if (fav.category.isNotBlank()) {
+                            Text(fav.category, style = MaterialTheme.typography.labelSmall, color = colors.gold)
                         }
-                    ) {
-                        Icon(IslamicIcons.Copy, contentDescription = "نسخ الآية", tint = colors.muted)
                     }
-                    IconButton(onClick = { viewModel.toggleVerseFavorite(fav.id) }) {
-                        Icon(IslamicIcons.HeartFilled, contentDescription = "إزالة من المفضلة", tint = colors.danger)
+                    Row {
+                        IconButton(
+                            onClick = {
+                                viewModel.shareText("آية من سورة ${fav.surah}", "﴿ ${fav.text} ﴾\n[سورة ${fav.surah}: ${fav.ayah}]")
+                            }
+                        ) {
+                            Icon(IslamicIcons.ShareArch, contentDescription = "مشاركة الآية", tint = colors.muted)
+                        }
+                        IconButton(
+                            onClick = {
+                                viewModel.copyToClipboard(fav.surah, "${fav.text}\n[سورة ${fav.surah}: ${fav.ayah}]", "تم نسخ الآية")
+                            }
+                        ) {
+                            Icon(IslamicIcons.Copy, contentDescription = "نسخ الآية", tint = colors.muted)
+                        }
+                        IconButton(onClick = { viewModel.toggleVerseFavorite(fav.id) }) {
+                            Icon(IslamicIcons.HeartFilled, contentDescription = "إزالة من المفضلة", tint = colors.danger)
+                        }
                     }
                 }
             }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,33 +149,60 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                 pageCount = { PRIMARY_SWIPE_ROUTES.size }
             )
             val isPrimaryRoute = state.currentRoute in PRIMARY_SWIPE_ROUTES
+            val latestRoute by rememberUpdatedState(state.currentRoute)
+            val latestIsPrimary by rememberUpdatedState(isPrimaryRoute)
+            var isUserDragging by remember { mutableStateOf(false) }
 
-            // Keep ViewModel route synchronized when user swipes horizontally between primary tabs
-            LaunchedEffect(pagerState, isPrimaryRoute) {
-                snapshotFlow { pagerState.settledPage }
+            // Track ONLY genuine user horizontal drags (never programmatic jumps or secondary returns)
+            LaunchedEffect(pagerState) {
+                pagerState.interactionSource.interactions.collect { interaction ->
+                    when (interaction) {
+                        is DragInteraction.Start -> isUserDragging = true
+                        is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                            // Keep flag alive until settledPage finishes animating
+                        }
+                    }
+                }
+            }
+
+            // Synchronize ViewModel route strictly after a genuine user swipe settles
+            LaunchedEffect(pagerState) {
+                snapshotFlow { Triple(pagerState.settledPage, pagerState.isScrollInProgress, isUserDragging) }
                     .distinctUntilChanged()
-                    .collect { settled ->
-                        if (isPrimaryRoute) {
-                            val target = PRIMARY_SWIPE_ROUTES[settled]
-                            if (state.currentRoute != target) {
+                    .collect { (settled, scrolling, dragging) ->
+                        if (dragging && !scrolling && latestIsPrimary) {
+                            isUserDragging = false
+                            val target = PRIMARY_SWIPE_ROUTES.getOrNull(settled) ?: return@collect
+                            if (latestRoute != target) {
                                 viewModel.syncPrimaryTab(target)
                             }
                         }
                     }
             }
 
-            // Smoothly scroll pager when route changes externally (e.g., tapping a shortcut, top bar, or back)
+            // Smoothly scroll (or jump cleanly when returning from secondary) when route changes externally
+            var wasPrimary by remember { mutableStateOf(isPrimaryRoute) }
             LaunchedEffect(state.currentRoute) {
                 val targetIndex = PRIMARY_SWIPE_ROUTES.indexOf(state.currentRoute)
-                if (targetIndex >= 0 && pagerState.currentPage != targetIndex) {
-                    pagerState.animateScrollToPage(
-                        page = targetIndex,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
+                val nowPrimary = targetIndex >= 0
+                if (nowPrimary) {
+                    isUserDragging = false
+                    if (!wasPrimary) {
+                        // Returning from secondary route: jump immediately so stale page can never flash or override
+                        if (pagerState.currentPage != targetIndex) {
+                            pagerState.scrollToPage(targetIndex)
+                        }
+                    } else if (pagerState.currentPage != targetIndex) {
+                        pagerState.animateScrollToPage(
+                            page = targetIndex,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
                         )
-                    )
+                    }
                 }
+                wasPrimary = nowPrimary
             }
 
             // Subtle iOS-style depth pushback when the All Sections glass sheet is open
@@ -262,20 +291,20 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                         continuousPage = continuousPage,
                                         onSelectPrimary = { route ->
                                             val idx = PRIMARY_SWIPE_ROUTES.indexOf(route)
-                                            if (isPrimaryRoute && idx >= 0) {
-                                                viewModel.vibrate("tap")
-                                                scope.launch {
-                                                    pagerState.animateScrollToPage(
-                                                        idx,
-                                                        animationSpec = spring(
-                                                            dampingRatio = Spring.DampingRatioLowBouncy,
-                                                            stiffness = Spring.StiffnessMediumLow
-                                                        )
-                                                    )
-                                                }
-                                                viewModel.syncPrimaryTab(route)
-                                            } else {
+                                            if (idx >= 0) {
+                                                isUserDragging = false
                                                 viewModel.navigate(route)
+                                                if (isPrimaryRoute) {
+                                                    scope.launch {
+                                                        pagerState.animateScrollToPage(
+                                                            idx,
+                                                            animationSpec = spring(
+                                                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                                                stiffness = Spring.StiffnessMediumLow
+                                                            )
+                                                        )
+                                                    }
+                                                }
                                             }
                                         },
                                         onOpenSections = {
@@ -483,13 +512,15 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
             editingChallenge?.let { item ->
                 ChallengeEditDialog(
                     initial = item,
-                    onSave = { title, duration, frequency, category, targetPerPeriod ->
+                    onSave = { title, duration, frequency, category, targetPerPeriod, scheduledDays, note ->
                         viewModel.addOrEditChallenge(
                             title = title,
                             duration = duration,
                             frequency = frequency,
                             category = category,
                             targetPerPeriod = targetPerPeriod,
+                            scheduledDays = scheduledDays,
+                            note = note,
                             editId = item.id
                         )
                     },

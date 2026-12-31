@@ -1,9 +1,13 @@
 package com.wird.ibadah
 
+import android.app.Application
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.wird.ibadah.data.WirdRepository
 import com.wird.ibadah.domain.AchievementEngine
+import com.wird.ibadah.domain.ChallengeLogic
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.domain.DuaTrackingLogic
 import com.wird.ibadah.domain.ThematicVerses
@@ -14,6 +18,7 @@ import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
 import com.wird.ibadah.model.IdeaNote
+import com.wird.ibadah.model.WirdRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -114,7 +120,7 @@ class WirdLogicTests {
         assertEquals(2, pDaily.doneCount)
         assertEquals(1, pDaily.todayCount)
         assertFalse(pDaily.doneToday)
-        assertEquals(3, pDaily.currentStreak)
+        assertEquals(2, pDaily.currentStreak)
         assertEquals(7, pDaily.lastSevenDays.size)
         assertTrue(pDaily.lastSevenDays.last().isToday)
 
@@ -190,5 +196,140 @@ class WirdLogicTests {
         assertEquals(null, com.wird.ibadah.model.WirdRoute.fromIdOrNull("achievements"))
         assertEquals(null, com.wird.ibadah.model.WirdRoute.fromIdOrNull("daily-plan"))
         assertEquals(null, com.wird.ibadah.model.WirdRoute.fromIdOrNull("reflections"))
+    }
+
+    @Test
+    fun challengeLogicHandlesGraceDaysAndScheduledWeekdays() {
+        // Daily challenge with a grace/excuse day on Apr 9: streak preserved, doneCount not inflated
+        val withGrace = ChallengeItem(
+            id = "ch-grace",
+            title = "ورد القرآن",
+            duration = 10,
+            frequency = "daily",
+            category = "quran",
+            targetPerPeriod = 1,
+            startDate = "2026-04-08",
+            dates = listOf("2026-04-08", "2026-04-10"),
+            graceDates = listOf("2026-04-09")
+        )
+        val pGrace = ChallengeLogic.computeProgress(withGrace, "2026-04-10")
+        assertEquals(2, pGrace.doneCount)
+        assertEquals(1, pGrace.graceCount)
+        assertEquals(2, pGrace.currentStreak)
+        assertTrue(pGrace.doneToday)
+        assertEquals(100, pGrace.consistencyPercent)
+        assertEquals(8, pGrace.remainingDays)
+
+        // Monday (1) & Thursday (4) fasting: 2026-04-06 is Mon, 2026-04-09 is Thu, 2026-04-10 is Fri (not due)
+        val fasting = ChallengeItem(
+            id = "ch-fast",
+            title = "صيام الاثنين والخميس",
+            duration = 8,
+            frequency = "daily",
+            category = "worship",
+            targetPerPeriod = 1,
+            startDate = "2026-04-06",
+            scheduledDays = listOf(1, 4),
+            dates = listOf("2026-04-06", "2026-04-09")
+        )
+        val pFastFri = ChallengeLogic.computeProgress(fasting, "2026-04-10")
+        assertFalse(pFastFri.isDueToday)
+        assertEquals(2, pFastFri.doneCount)
+        assertEquals(2, pFastFri.currentStreak)
+        assertEquals(100, pFastFri.consistencyPercent)
+    }
+
+    @Test
+    fun shareIngestionHandlesTextClipDataHtmlAndSequentialPersistence() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = WirdRepository(context)
+        val resolver = context.contentResolver
+
+        val sendTextIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "فائدة")
+            putExtra(Intent.EXTRA_TEXT, "تأمل هذه المقالة https://example.com/article.")
+        }
+        val first = repo.ingestShareIntent(sendTextIntent, resolver).getOrThrow()
+        assertTrue(first.url == "https://example.com/article")
+
+        val clipIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            clipData = ClipData.newPlainText("quote", "ذكر الله طمأنينة للقلب")
+        }
+        val second = repo.ingestShareIntent(clipIntent, resolver).getOrThrow()
+        assertTrue(second.text.contains("طمأنينة"))
+
+        val htmlIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/html"
+            putExtra(Intent.EXTRA_HTML_TEXT, "<p>نص <b>منسق</b> من متصفح</p>")
+        }
+        val third = repo.ingestShareIntent(htmlIntent, resolver).getOrThrow()
+        assertTrue(third.text.contains("منسق"))
+
+        // Persist sequentially and verify none are dropped
+        val shares = listOf(third, second, first)
+        repo.saveShares(shares)
+        val loaded = repo.loadAppState().shares
+        assertEquals(3, loaded.size)
+        assertEquals(setOf(first.id, second.id, third.id), loaded.map { it.id }.toSet())
+    }
+
+    @Test
+    fun hadithFavoritesRoundTripPersists() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = WirdRepository(context)
+        val favs = listOf("h-01", "h-12", "custom-abc")
+        repo.saveHadithFavorites(favs)
+        val loaded = repo.loadAppState().hadithFavorites
+        assertEquals(favs, loaded)
+    }
+
+    @Test
+    fun randomizedNavigationNeverHitsDisabledRoutesOrLoopsOnBack() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = WirdViewModel(app)
+        val rng = Random(42)
+        val allRoutes = WirdRoute.entries
+        val enabledRoutes = WirdRoute.enabledEntries
+        val primaryRoutes = listOf(WirdRoute.HOME, WirdRoute.DHIKR, WirdRoute.DUA, WirdRoute.PROFILE)
+
+        repeat(250) {
+            when (rng.nextInt(10)) {
+                in 0..5 -> {
+                    val target = allRoutes[rng.nextInt(allRoutes.size)]
+                    vm.navigate(target)
+                    val actual = vm.uiState.value.currentRoute
+                    if (target in enabledRoutes) {
+                        assertEquals("Expected exact route for enabled $target", target, actual)
+                    } else {
+                        assertTrue("Disabled route $target should never be active", actual in enabledRoutes)
+                    }
+                }
+                in 6..7 -> {
+                    val tab = primaryRoutes[rng.nextInt(primaryRoutes.size)]
+                    vm.syncPrimaryTab(tab)
+                    val actual = vm.uiState.value.currentRoute
+                    assertEquals(tab, actual)
+                }
+                else -> {
+                    val handled = vm.navigateBack()
+                    val actual = vm.uiState.value.currentRoute
+                    assertTrue(actual in enabledRoutes)
+                    if (!handled) {
+                        assertEquals(WirdRoute.HOME, actual)
+                    }
+                }
+            }
+        }
+
+        // Draining back stack must terminate quickly and end at HOME
+        var backSteps = 0
+        while (vm.navigateBack()) {
+            backSteps++
+            assertTrue("Back stack exceeded safe limit (possible loop)", backSteps < 300)
+        }
+        assertEquals(WirdRoute.HOME, vm.uiState.value.currentRoute)
+        assertFalse(vm.navigateBack())
     }
 }

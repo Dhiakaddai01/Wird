@@ -1,0 +1,8 @@
+{
+  "name": "وِرد",
+  "description": "رفيق يومي للذكر والدعاء والتأمل والعبادات اليومية بنسخة أصلية متكاملة لنظام أندرويد",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

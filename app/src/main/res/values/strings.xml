@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">وِرد</string>
+    <string name="app_subtitle">مساحة يومية</string>
+    <string name="app_description">رفيق يومي للذكر والدعاء والتأمل</string>
+    <string name="notif_channel_reminders_name">تذكيرات وِرد</string>
+    <string name="notif_channel_reminders_desc">إشعارات الأذكار والأدعية ومواعيد التقويم والعبادات</string>
+    <string name="notif_channel_night_name">العبادات الليلية</string>
+    <string name="notif_channel_night_desc">تنبيهات جلسات العبادة الليلية ووقت الفجر</string>
+</resources>

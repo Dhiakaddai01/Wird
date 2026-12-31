@@ -230,6 +230,11 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         if (route == WirdRoute.PRIVATE_WORSHIP) refreshNightSchedules()
     }
 
+    fun syncPrimaryTab(route: WirdRoute) {
+        if (_uiState.value.currentRoute == route) return
+        _uiState.update { it.copy(currentRoute = route) }
+    }
+
     fun navigateBack(): Boolean {
         val state = _uiState.value
         if (state.privateWorship.blackoutMode) {

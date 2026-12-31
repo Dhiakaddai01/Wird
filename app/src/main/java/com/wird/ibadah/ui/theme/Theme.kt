@@ -50,7 +50,13 @@ data class WirdColors(
     val accentSoft: Color,
     val gold: Color,
     val goldSoft: Color,
-    val danger: Color
+    val danger: Color,
+    val glassFillTop: Color,
+    val glassFillBottom: Color,
+    val glassRimTop: Color,
+    val glassRimBottom: Color,
+    val dockGlassBg: Color,
+    val dockLens: Color
 )
 
 val ObsidianTokens = WirdColors(
@@ -70,7 +76,13 @@ val ObsidianTokens = WirdColors(
     accentSoft = Color(0x338ED9C1),
     gold = Color(0xFFD7AE5E),
     goldSoft = Color(0x1FD7AE5E),
-    danger = Color(0xFFE49D8B)
+    danger = Color(0xFFE49D8B),
+    glassFillTop = Color(0xCC162C39),
+    glassFillBottom = Color(0xBF0B1722),
+    glassRimTop = Color(0x52EEF6F7),
+    glassRimBottom = Color(0x14D7AE5E),
+    dockGlassBg = Color(0xD80A1824),
+    dockLens = Color(0x388ED9C1)
 )
 
 val IvoryTokens = WirdColors(
@@ -90,7 +102,13 @@ val IvoryTokens = WirdColors(
     accentSoft = Color(0x29356B59),
     gold = Color(0xFF8C6829),
     goldSoft = Color(0x1FC69D4D),
-    danger = Color(0xFFB56C4F)
+    danger = Color(0xFFB56C4F),
+    glassFillTop = Color(0xE8FFFFFC),
+    glassFillBottom = Color(0xCCFAF6EE),
+    glassRimTop = Color(0xFFFFFFFF),
+    glassRimBottom = Color(0x388C6829),
+    dockGlassBg = Color(0xEBFFFCF6),
+    dockLens = Color(0x2E356B59)
 )
 
 val LocalWirdColors = staticCompositionLocalOf { ObsidianTokens }

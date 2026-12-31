@@ -79,13 +79,14 @@ fun AllSectionsPickerDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         containerColor = colors.dialogBg,
         contentColor = colors.ink
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 8.dp),
+                .padding(horizontal = 18.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -93,7 +94,20 @@ fun AllSectionsPickerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("الأقسام", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    IslamicStarMedallion(size = 22.dp, color = colors.gold, strokeWidth = 1.4f)
+                    Column {
+                        Text("أقسام وِرد", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                        Text(
+                            text = "اختر القسم أو اسحب بين الشاشات الرئيسية",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("close_sections_picker")
@@ -101,12 +115,13 @@ fun AllSectionsPickerDialog(
                     Icon(Icons.Outlined.Close, contentDescription = "إغلاق", tint = colors.muted)
                 }
             }
+            IslamicDivider()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 460.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = 26.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -115,25 +130,39 @@ fun AllSectionsPickerDialog(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
+                            .heightIn(min = 56.dp)
+                            .liquidSpringPress(0.945f)
                             .testTag("section_picker_${route.id}")
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .clickable { onSelect(route) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (active) colors.accentSoft else colors.surfaceStrong,
-                        border = BorderStroke(1.dp, if (active) colors.accent else colors.line)
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (active) colors.accentSoft else colors.glassFillTop.copy(alpha = 0.88f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (active) colors.gold.copy(alpha = 0.72f) else colors.glassRimTop.copy(alpha = if (colors.isDark) 0.25f else 0.85f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = glyphIcon(route.glyph),
-                                contentDescription = route.label,
-                                tint = if (active) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.gold,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier.size(34.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                IslamicStarMedallion(
+                                    size = 34.dp,
+                                    color = if (active) colors.gold.copy(alpha = 0.35f) else colors.accentSoft.copy(alpha = 0.65f),
+                                    filled = true
+                                )
+                                Icon(
+                                    imageVector = glyphIcon(route.glyph),
+                                    contentDescription = route.label,
+                                    tint = if (active) colors.gold else (if (colors.isDark) colors.accent else colors.accentDeep),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Text(
                                 text = route.label,
                                 style = MaterialTheme.typography.labelLarge,

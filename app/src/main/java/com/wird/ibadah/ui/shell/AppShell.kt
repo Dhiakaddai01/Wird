@@ -1,12 +1,27 @@
 package com.wird.ibadah.ui.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +36,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -30,12 +44,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,20 +60,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,10 +102,12 @@ import com.wird.ibadah.ui.components.ChallengeEditDialog
 import com.wird.ibadah.ui.components.DailyTaskEditDialog
 import com.wird.ibadah.ui.components.DhikrEditDialog
 import com.wird.ibadah.ui.components.DuaEditDialog
+import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.ReflectionEditDialog
 import com.wird.ibadah.ui.components.WirdContextMenuSheet
 import com.wird.ibadah.ui.components.WirdReminderDialog
 import com.wird.ibadah.ui.components.glyphIcon
+import com.wird.ibadah.ui.components.liquidSpringPress
 import com.wird.ibadah.ui.screens.AchievementsScreen
 import com.wird.ibadah.ui.screens.AiAssistantScreen
 import com.wird.ibadah.ui.screens.CalendarScreen
@@ -98,8 +125,21 @@ import com.wird.ibadah.ui.screens.ReflectionsScreen
 import com.wird.ibadah.ui.screens.SettingsScreen
 import com.wird.ibadah.ui.screens.SharesScreen
 import com.wird.ibadah.ui.theme.AmiriFontFamily
+import com.wird.ibadah.ui.theme.IslamicAmbientBackdrop
 import com.wird.ibadah.ui.theme.LocalWirdColors
 import com.wird.ibadah.ui.theme.WirdTheme
+import com.wird.ibadah.ui.theme.currentIslamicAtmosphere
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
+
+private val PRIMARY_SWIPE_ROUTES = listOf(
+    WirdRoute.HOME,
+    WirdRoute.DHIKR,
+    WirdRoute.DUA,
+    WirdRoute.PROFILE
+)
 
 @Composable
 fun WirdAppRoot(viewModel: WirdViewModel) {
@@ -108,12 +148,63 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         WirdTheme(themePreference = state.appState.preferences.theme) {
             val colors = LocalWirdColors.current
+            val scope = rememberCoroutineScope()
             var editingDhikr by remember { mutableStateOf<DhikrCounter?>(null) }
             var editingDua by remember { mutableStateOf<DuaItem?>(null) }
             var editingChallenge by remember { mutableStateOf<ChallengeItem?>(null) }
             var editingReflection by remember { mutableStateOf<ReflectionItem?>(null) }
             var editingDailyTask by remember { mutableStateOf<DailyTask?>(null) }
             var editingAppointment by remember { mutableStateOf<Pair<String, CalendarAppointment>?>(null) }
+
+            val initialPrimaryIndex = PRIMARY_SWIPE_ROUTES.indexOf(state.currentRoute).coerceAtLeast(0)
+            val pagerState = rememberPagerState(
+                initialPage = initialPrimaryIndex,
+                pageCount = { PRIMARY_SWIPE_ROUTES.size }
+            )
+            val isPrimaryRoute = state.currentRoute in PRIMARY_SWIPE_ROUTES
+
+            // Keep ViewModel route synchronized when user swipes horizontally between primary tabs
+            LaunchedEffect(pagerState, isPrimaryRoute) {
+                snapshotFlow { pagerState.settledPage }
+                    .distinctUntilChanged()
+                    .collect { settled ->
+                        if (isPrimaryRoute) {
+                            val target = PRIMARY_SWIPE_ROUTES[settled]
+                            if (state.currentRoute != target) {
+                                viewModel.syncPrimaryTab(target)
+                            }
+                        }
+                    }
+            }
+
+            // Smoothly scroll pager when route changes externally (e.g., tapping a shortcut, top bar, or back)
+            LaunchedEffect(state.currentRoute) {
+                val targetIndex = PRIMARY_SWIPE_ROUTES.indexOf(state.currentRoute)
+                if (targetIndex >= 0 && pagerState.currentPage != targetIndex) {
+                    pagerState.animateScrollToPage(
+                        page = targetIndex,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                }
+            }
+
+            // Subtle iOS-style depth pushback when the All Sections glass sheet is open
+            val sheetPushScale by animateFloatAsState(
+                targetValue = if (state.sectionsPickerOpen) 0.945f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "sheet_depth_scale"
+            )
+            val sheetPushAlpha by animateFloatAsState(
+                targetValue = if (state.sectionsPickerOpen) 0.78f else 1f,
+                animationSpec = tween(220),
+                label = "sheet_depth_alpha"
+            )
 
             BackHandler(
                 enabled = state.privateWorship.blackoutMode ||
@@ -126,12 +217,21 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                 viewModel.navigateBack()
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(colors.page, colors.page2)))
-            ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Living Islamic Time-of-Day Ambient Backdrop with breathing aurora glow & Rub el Hizb lattice
+                IslamicAmbientBackdrop()
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = sheetPushScale
+                            scaleY = sheetPushScale
+                            alpha = sheetPushAlpha
+                            clip = state.sectionsPickerOpen
+                            shape = RoundedCornerShape(if (state.sectionsPickerOpen) 28.dp else 0.dp)
+                        }
+                ) {
                     val useSidebar = maxWidth >= 840.dp
 
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -144,18 +244,60 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                             containerColor = Color.Transparent,
                             contentWindowInsets = WindowInsets.safeDrawing,
                             topBar = {
-                                WirdTopBar(
+                                WirdGlassTopBar(
                                     state = state,
-                                    onBrandClick = { viewModel.navigate(WirdRoute.HOME) },
+                                    isPrimaryRoute = isPrimaryRoute,
+                                    onBrandClick = {
+                                        if (isPrimaryRoute) {
+                                            scope.launch {
+                                                pagerState.animateScrollToPage(
+                                                    0,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        viewModel.navigate(WirdRoute.HOME)
+                                    },
+                                    onBackClick = { viewModel.navigateBack() },
                                     onSettingsClick = { viewModel.navigate(WirdRoute.SETTINGS) }
                                 )
                             },
                             bottomBar = {
                                 if (!useSidebar) {
-                                    WirdBottomNav(
+                                    val continuousPage = if (isPrimaryRoute) {
+                                        (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                            .coerceIn(0f, (PRIMARY_SWIPE_ROUTES.size - 1).toFloat())
+                                    } else {
+                                        -1f
+                                    }
+                                    WirdFloatingGlassDock(
                                         currentRoute = state.currentRoute,
-                                        onNavigate = viewModel::navigate,
-                                        onOpenSections = { viewModel.setSectionsPickerOpen(true) }
+                                        continuousPage = continuousPage,
+                                        onSelectPrimary = { route ->
+                                            val idx = PRIMARY_SWIPE_ROUTES.indexOf(route)
+                                            if (isPrimaryRoute && idx >= 0) {
+                                                viewModel.vibrate("tap")
+                                                scope.launch {
+                                                    pagerState.animateScrollToPage(
+                                                        idx,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow
+                                                        )
+                                                    )
+                                                }
+                                                viewModel.syncPrimaryTab(route)
+                                            } else {
+                                                viewModel.navigate(route)
+                                            }
+                                        },
+                                        onOpenSections = {
+                                            viewModel.vibrate("tap")
+                                            viewModel.setSectionsPickerOpen(true)
+                                        }
                                     )
                                 }
                             }
@@ -171,36 +313,135 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                         .fillMaxSize()
                                         .widthIn(max = 980.dp)
                                 ) {
-                                    WirdRouteHost(state = state, viewModel = viewModel)
+                                    AnimatedContent(
+                                        targetState = isPrimaryRoute,
+                                        transitionSpec = {
+                                            if (targetState) {
+                                                // Returning to primary swipe deck
+                                                (fadeIn(tween(260)) + scaleIn(
+                                                    initialScale = 0.96f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )) togetherWith (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 6 })
+                                            } else {
+                                                // Entering secondary section with crisp shared-axis push
+                                                (fadeIn(tween(260)) + slideInHorizontally(
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                ) { -it / 5 } + scaleIn(initialScale = 0.97f)) togetherWith
+                                                    (fadeOut(tween(180)) + scaleOut(targetScale = 0.95f))
+                                            }
+                                        },
+                                        label = "primary_secondary_transition"
+                                    ) { showingPrimary ->
+                                        if (showingPrimary) {
+                                            HorizontalPager(
+                                                state = pagerState,
+                                                beyondViewportPageCount = 1,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .testTag("primary_swipe_pager")
+                                            ) { page ->
+                                                val pageOffset = (
+                                                    (pagerState.currentPage - page) +
+                                                        pagerState.currentPageOffsetFraction
+                                                    ).absoluteValue.coerceIn(0f, 1f)
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .graphicsLayer {
+                                                            // Smooth iOS depth & parallax during horizontal gesture swipe
+                                                            val scale = 1f - (0.045f * pageOffset)
+                                                            scaleX = scale
+                                                            scaleY = scale
+                                                            alpha = 1f - (0.28f * pageOffset)
+                                                            translationX = (pagerState.currentPage - page + pagerState.currentPageOffsetFraction) * 32f
+                                                        }
+                                                ) {
+                                                    when (PRIMARY_SWIPE_ROUTES[page]) {
+                                                        WirdRoute.HOME -> HomeScreen(state, viewModel)
+                                                        WirdRoute.DHIKR -> DhikrScreen(state, viewModel)
+                                                        WirdRoute.DUA -> DuaScreen(state, viewModel)
+                                                        WirdRoute.PROFILE -> ProfileScreen(state, viewModel)
+                                                        else -> HomeScreen(state, viewModel)
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            AnimatedContent(
+                                                targetState = state.currentRoute,
+                                                transitionSpec = {
+                                                    (fadeIn(tween(240)) + slideInHorizontally(
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow
+                                                        )
+                                                    ) { -it / 6 } + scaleIn(initialScale = 0.97f)) togetherWith
+                                                        (fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { it / 8 })
+                                                },
+                                                label = "secondary_route_transition"
+                                            ) { route ->
+                                                WirdSecondaryRouteHost(route = route, state = state, viewModel = viewModel)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Floating Toast overlay
+                // Dynamic Top Islamic Glass Toast Pill (Dynamic Island inspired)
                 AnimatedVisibility(
                     visible = !state.toastMessage.isNullOrBlank(),
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 92.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.dialogBg,
-                        border = BorderStroke(1.dp, colors.gold.copy(alpha = 0.45f)),
-                        shadowElevation = 6.dp
-                    ) {
-                        Text(
-                            text = state.toastMessage.orEmpty(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.ink,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                            textAlign = TextAlign.Center
+                    enter = slideInVertically(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
                         )
+                    ) { -it * 2 } + fadeIn(tween(200)) + scaleIn(initialScale = 0.85f),
+                    exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut(tween(180)) + scaleOut(targetScale = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 66.dp, start = 20.dp, end = 20.dp)
+                ) {
+                    val pillShape = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .shadow(12.dp, pillShape, ambientColor = Color(0x66000000), spotColor = colors.gold.copy(alpha = 0.3f))
+                            .clip(pillShape)
+                            .background(Brush.verticalGradient(listOf(colors.dialogBg, colors.dockGlassBg)))
+                            .border(
+                                1.dp,
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        colors.gold.copy(alpha = 0.65f),
+                                        colors.glassRimTop,
+                                        colors.accent.copy(alpha = 0.55f)
+                                    )
+                                ),
+                                pillShape
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IslamicStarMedallion(size = 14.dp, color = colors.gold, strokeWidth = 1.4f, filled = true)
+                            Text(
+                                text = state.toastMessage.orEmpty(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.ink,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
 
@@ -315,60 +556,103 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
 }
 
 @Composable
-private fun WirdTopBar(
+private fun WirdGlassTopBar(
     state: WirdUiState,
+    isPrimaryRoute: Boolean,
     onBrandClick: () -> Unit,
+    onBackClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val atmosphere = remember(colors.isDark) { currentIslamicAtmosphere(colors.isDark) }
 
-    Surface(
-        color = colors.barBg,
-        border = BorderStroke(1.dp, colors.line)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        colors.dockGlassBg.copy(alpha = if (colors.isDark) 0.78f else 0.85f),
+                        colors.dockGlassBg.copy(alpha = if (colors.isDark) 0.30f else 0.36f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onBrandClick)
-                    .testTag("topbar_brand_button"),
-                shape = RoundedCornerShape(16.dp),
-                color = colors.surfaceStrong,
-                border = BorderStroke(1.dp, colors.line)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (!isPrimaryRoute) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .liquidSpringPress(0.92f)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
+                        .border(1.dp, Brush.linearGradient(listOf(colors.glassRimTop, colors.glassRimBottom)), CircleShape)
+                        .clickable(onClick = onBackClick)
+                        .testTag("topbar_back_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Brush.linearGradient(listOf(colors.accentDeep, colors.gold))),
-                        contentAlignment = Alignment.Center
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = "رجوع",
+                        tint = colors.ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                val brandShape = RoundedCornerShape(999.dp)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .liquidSpringPress(0.94f)
+                        .shadow(4.dp, brandShape, ambientColor = Color(0x33000000))
+                        .clip(brandShape)
+                        .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
+                        .border(1.dp, Brush.linearGradient(listOf(colors.gold.copy(alpha = 0.55f), colors.glassRimBottom)), brandShape)
+                        .clickable(onClick = onBrandClick)
+                        .testTag("topbar_brand_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
+                        Box(
+                            modifier = Modifier.size(28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            IslamicStarMedallion(
+                                size = 28.dp,
+                                color = colors.accentDeep,
+                                filled = true
+                            )
+                            IslamicStarMedallion(
+                                size = 28.dp,
+                                color = colors.gold.copy(alpha = 0.85f),
+                                strokeWidth = 1f,
+                                filled = false
+                            )
+                            Text(
+                                text = "و",
+                                fontFamily = AmiriFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF6FBFA),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                         Text(
-                            text = "و",
-                            fontFamily = AmiriFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF6FBFA),
-                            style = MaterialTheme.typography.titleMedium
+                            text = "وِرد",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.ink
                         )
                     }
-                    Text(
-                        text = "وِرد",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink
-                    )
                 }
             }
 
@@ -376,30 +660,267 @@ private fun WirdTopBar(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = ArabicFormatting.todayHeaderLabel(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.gold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = state.currentRoute.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    IslamicStarMedallion(size = 9.dp, color = colors.gold, filled = true)
+                    Text(
+                        text = "${atmosphere.periodLabel} · ${ArabicFormatting.todayHeaderLabel()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.gold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                AnimatedContent(
+                    targetState = state.currentRoute.label,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                            (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 3 })
+                    },
+                    label = "topbar_title_anim"
+                ) { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
-            IconButton(
-                onClick = onSettingsClick,
-                modifier = Modifier.testTag("topbar_settings_button")
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .liquidSpringPress(0.92f)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
+                    .border(
+                        1.dp,
+                        if (state.currentRoute == WirdRoute.SETTINGS) {
+                            Brush.linearGradient(listOf(colors.accent, colors.gold))
+                        } else {
+                            Brush.linearGradient(listOf(colors.glassRimTop, colors.glassRimBottom))
+                        },
+                        CircleShape
+                    )
+                    .clickable(onClick = onSettingsClick)
+                    .testTag("topbar_settings_button"),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "الإعدادات",
-                    tint = if (state.currentRoute == WirdRoute.SETTINGS) colors.accent else colors.ink
+                    tint = if (state.currentRoute == WirdRoute.SETTINGS) colors.accent else colors.ink,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Floating iOS 27 Liquid Glass Capsule Dock with:
+ * - Real-time sliding glass lens synced to HorizontalPager swipe gestures
+ * - Central glowing Rub el Hizb Islamic Star Orb (tap OR swipe up to open All Sections)
+ */
+@Composable
+private fun WirdFloatingGlassDock(
+    currentRoute: WirdRoute,
+    continuousPage: Float,
+    onSelectPrimary: (WirdRoute) -> Unit,
+    onOpenSections: () -> Unit
+) {
+    val colors = LocalWirdColors.current
+    val capsuleShape = RoundedCornerShape(34.dp)
+    val lensAlpha by animateFloatAsState(
+        targetValue = if (continuousPage >= 0f) 1f else 0f,
+        animationSpec = tween(220),
+        label = "lens_alpha"
+    )
+    var cumulativeDrag by remember { mutableFloatStateOf(0f) }
+
+    // Map continuous pager index [0..3] onto 5-slot RTL dock [0, 1, (orb=2), 3, 4]
+    val slotPositions = remember { floatArrayOf(0f, 1f, 3f, 4f) }
+    val activeSlotFraction = if (continuousPage >= 0f) {
+        val clamped = continuousPage.coerceIn(0f, 3f)
+        val low = clamped.toInt().coerceIn(0, 2)
+        val frac = clamped - low
+        slotPositions[low] + (slotPositions[low + 1] - slotPositions[low]) * frac
+    } else {
+        0f
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 500.dp)
+                .shadow(
+                    elevation = 18.dp,
+                    shape = capsuleShape,
+                    ambientColor = if (colors.isDark) Color(0x80000000) else Color(0x28356B59),
+                    spotColor = if (colors.isDark) Color(0x66000000) else Color(0x308C6829)
+                )
+                .clip(capsuleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            colors.dockGlassBg.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
+                            colors.dockGlassBg.copy(alpha = if (colors.isDark) 0.80f else 0.88f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            colors.glassRimTop.copy(alpha = if (colors.isDark) 0.65f else 1f),
+                            colors.gold.copy(alpha = 0.25f),
+                            colors.glassRimBottom
+                        )
+                    ),
+                    shape = capsuleShape
+                )
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+        ) {
+            val density = LocalDensity.current
+            val totalWidthPx = with(density) { maxWidth.toPx() }
+            val slotWidthDp = maxWidth / 5f
+            val slotWidthPx = totalWidthPx / 5f
+
+            // Specular highlight arc across top of the floating capsule
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(0.75f)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, colors.glassRimTop, Color.Transparent)
+                        )
+                    )
+            )
+
+            // Continuous sliding Liquid Glass Lens synced to finger swipe!
+            if (lensAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .graphicsLayer {
+                            alpha = lensAlpha
+                            // RTL layout: x offset shifts leftwards from Start (right edge)
+                            translationX = -(activeSlotFraction * slotWidthPx)
+                        }
+                        .width(slotWidthDp)
+                        .height(54.dp)
+                        .padding(horizontal = 3.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    colors.dockLens,
+                                    colors.accentSoft.copy(alpha = 0.22f)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    colors.accent.copy(alpha = 0.6f),
+                                    colors.gold.copy(alpha = 0.28f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(26.dp)
+                        )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DockTabItem(
+                    route = WirdRoute.HOME,
+                    selected = currentRoute == WirdRoute.HOME,
+                    onClick = { onSelectPrimary(WirdRoute.HOME) },
+                    modifier = Modifier.weight(1f)
+                )
+                DockTabItem(
+                    route = WirdRoute.DHIKR,
+                    selected = currentRoute == WirdRoute.DHIKR,
+                    onClick = { onSelectPrimary(WirdRoute.DHIKR) },
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Central glowing Islamic Star (Rub el Hizb) Orb — Tap or Swipe Up!
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .liquidSpringPress(0.90f)
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { cumulativeDrag = 0f },
+                                    onDragEnd = { cumulativeDrag = 0f },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        cumulativeDrag += dragAmount
+                                        if (cumulativeDrag < -36f) {
+                                            cumulativeDrag = 0f
+                                            onOpenSections()
+                                        }
+                                    }
+                                )
+                            }
+                            .clickable(onClick = onOpenSections)
+                            .testTag("bottom_sections_fab"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IslamicStarMedallion(
+                            size = 50.dp,
+                            color = colors.accentDeep,
+                            filled = true
+                        )
+                        IslamicStarMedallion(
+                            size = 50.dp,
+                            color = colors.gold.copy(alpha = 0.85f),
+                            strokeWidth = 1.2f,
+                            filled = false
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.GridView,
+                            contentDescription = "الأقسام",
+                            tint = Color(0xFFF6FBFA),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+
+                DockTabItem(
+                    route = WirdRoute.DUA,
+                    selected = currentRoute == WirdRoute.DUA,
+                    onClick = { onSelectPrimary(WirdRoute.DUA) },
+                    modifier = Modifier.weight(1f)
+                )
+                DockTabItem(
+                    route = WirdRoute.PROFILE,
+                    selected = currentRoute == WirdRoute.PROFILE,
+                    onClick = { onSelectPrimary(WirdRoute.PROFILE) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -407,87 +928,34 @@ private fun WirdTopBar(
 }
 
 @Composable
-private fun WirdBottomNav(
-    currentRoute: WirdRoute,
-    onNavigate: (WirdRoute) -> Unit,
-    onOpenSections: () -> Unit
-) {
-    val colors = LocalWirdColors.current
-    Surface(
-        color = colors.barBg,
-        border = BorderStroke(1.dp, colors.line)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BottomNavTab(
-                route = WirdRoute.HOME,
-                selected = currentRoute == WirdRoute.HOME,
-                onClick = { onNavigate(WirdRoute.HOME) },
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavTab(
-                route = WirdRoute.DHIKR,
-                selected = currentRoute == WirdRoute.DHIKR,
-                onClick = { onNavigate(WirdRoute.DHIKR) },
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .offset(y = (-6).dp),
-                contentAlignment = Alignment.Center
-            ) {
-                FloatingActionButton(
-                    onClick = onOpenSections,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .testTag("bottom_sections_fab"),
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = colors.accentDeep,
-                    contentColor = Color(0xFFF6FBFA),
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp)
-                ) {
-                    Icon(Icons.Outlined.GridView, contentDescription = "الأقسام")
-                }
-            }
-            BottomNavTab(
-                route = WirdRoute.DUA,
-                selected = currentRoute == WirdRoute.DUA,
-                onClick = { onNavigate(WirdRoute.DUA) },
-                modifier = Modifier.weight(1f)
-            )
-            BottomNavTab(
-                route = WirdRoute.PROFILE,
-                selected = currentRoute == WirdRoute.PROFILE,
-                onClick = { onNavigate(WirdRoute.PROFILE) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun BottomNavTab(
+private fun DockTabItem(
     route: WirdRoute,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWirdColors.current
-    val fg = if (selected) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.muted
+    val fg by animateColorAsState(
+        targetValue = if (selected) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.muted,
+        animationSpec = tween(220),
+        label = "dock_tab_fg"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.08f else 0.96f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "dock_icon_scale"
+    )
     Column(
         modifier = modifier
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 54.dp)
+            .liquidSpringPress(0.92f)
+            .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onClick)
             .testTag("bottom_nav_${route.id}")
-            .padding(vertical = 4.dp, horizontal = 2.dp),
+            .padding(vertical = 5.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -495,7 +963,12 @@ private fun BottomNavTab(
             imageVector = glyphIcon(route.glyph),
             contentDescription = route.label,
             tint = fg,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier
+                .size(22.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -504,7 +977,9 @@ private fun BottomNavTab(
                 WirdRoute.PROFILE -> "بطاقتي"
                 else -> route.label
             },
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -521,9 +996,9 @@ private fun WirdSidebar(
 
     Surface(
         modifier = Modifier
-            .width(236.dp)
+            .width(244.dp)
             .fillMaxHeight(),
-        color = colors.barBg,
+        color = colors.dockGlassBg,
         border = BorderStroke(1.dp, colors.line)
     ) {
         Column(
@@ -531,15 +1006,21 @@ private fun WirdSidebar(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "وِرد · الأقسام",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.ink,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            ) {
+                IslamicStarMedallion(size = 20.dp, color = colors.gold, strokeWidth = 1.4f)
+                Text(
+                    text = "وِرد · الأقسام",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink
+                )
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -550,9 +1031,10 @@ private fun WirdSidebar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .liquidSpringPress(0.96f)
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { viewModel.navigate(route) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = if (active) colors.accentSoft else Color.Transparent,
                         border = if (active) BorderStroke(1.dp, colors.accent.copy(alpha = 0.5f)) else null
                     ) {
@@ -583,14 +1065,12 @@ private fun WirdSidebar(
 }
 
 @Composable
-private fun WirdRouteHost(
+private fun WirdSecondaryRouteHost(
+    route: WirdRoute,
     state: WirdUiState,
     viewModel: WirdViewModel
 ) {
-    when (state.currentRoute) {
-        WirdRoute.HOME -> HomeScreen(state, viewModel)
-        WirdRoute.DHIKR -> DhikrScreen(state, viewModel)
-        WirdRoute.DUA -> DuaScreen(state, viewModel)
+    when (route) {
         WirdRoute.CHALLENGES -> ChallengesScreen(state, viewModel)
         WirdRoute.REFLECTIONS -> ReflectionsScreen(state, viewModel)
         WirdRoute.ACHIEVEMENTS -> AchievementsScreen(state, viewModel)
@@ -602,7 +1082,7 @@ private fun WirdRouteHost(
         WirdRoute.AI_ASSISTANT -> AiAssistantScreen(state, viewModel)
         WirdRoute.HADITHS -> HadithsScreen(state, viewModel)
         WirdRoute.PRIVATE_WORSHIP -> PrivateWorshipScreen(state, viewModel)
-        WirdRoute.PROFILE -> ProfileScreen(state, viewModel)
         WirdRoute.SETTINGS -> SettingsScreen(state, viewModel)
+        else -> HomeScreen(state, viewModel)
     }
 }

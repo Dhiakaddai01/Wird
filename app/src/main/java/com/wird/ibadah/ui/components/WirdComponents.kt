@@ -3,10 +3,26 @@ package com.wird.ibadah.ui.components
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,20 +89,32 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.drawRubElHizb
 
 fun glyphIcon(glyph: String): ImageVector = when (glyph) {
     "house" -> Icons.Outlined.Home
@@ -131,6 +159,128 @@ fun glyphIcon(glyph: String): ImageVector = when (glyph) {
     else -> Icons.Outlined.AutoAwesome
 }
 
+/**
+ * Tactile iOS-style spring press feedback that gently scales the control without blocking clicks.
+ */
+fun Modifier.liquidSpringPress(pressedScale: Float = 0.965f): Modifier = composed {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "liquid_press_scale"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .pointerInput(Unit) {
+            while (true) {
+                awaitPointerEventScope {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    waitForUpOrCancellation()
+                    pressed = false
+                }
+            }
+        }
+}
+
+/**
+ * Procedural 8-pointed Islamic star emblem (Rub el Hizb) for accents, dividers, and headers.
+ */
+@Composable
+fun IslamicStarMedallion(
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    color: Color? = null,
+    strokeWidth: Float = 1.6f,
+    filled: Boolean = false
+) {
+    val colors = LocalWirdColors.current
+    val drawColor = color ?: colors.gold
+    Canvas(modifier = modifier.size(size)) {
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        val radius = (minOf(this.size.width, this.size.height) / 2f) * 0.88f
+        drawRubElHizb(
+            center = center,
+            radius = radius,
+            color = drawColor,
+            strokeWidth = strokeWidth * density,
+            filled = filled
+        )
+    }
+}
+
+/**
+ * Delicate Islamic geometric divider with a centered Rub el Hizb emblem.
+ */
+@Composable
+fun IslamicDivider(
+    modifier: Modifier = Modifier,
+    color: Color? = null
+) {
+    val colors = LocalWirdColors.current
+    val lineColor = color ?: colors.gold.copy(alpha = 0.28f)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, lineColor)))
+        )
+        IslamicStarMedallion(size = 12.dp, color = colors.gold.copy(alpha = 0.65f), strokeWidth = 1.1f)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(Brush.horizontalGradient(listOf(lineColor, Color.Transparent)))
+        )
+    }
+}
+
+/**
+ * Smooth rolling animated counter text for Dhikr counts and spiritual statistics.
+ */
+@Composable
+fun WirdAnimatedCounterText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ) { height -> height / 2 } + fadeIn(tween(180)))
+                .togetherWith(
+                    slideOutVertically(tween(160)) { height -> -height / 2 } + fadeOut(tween(140))
+                )
+                .using(SizeTransform(clip = false))
+        },
+        modifier = modifier,
+        label = "rolling_counter"
+    ) { value ->
+        Text(text = value, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Multi-layered Islamic Liquid Glass card with specular rim lighting, soft inner sheen,
+ * and subtle geometric corner accent when highlighted.
+ */
 @Composable
 fun WirdGlassCard(
     modifier: Modifier = Modifier,
@@ -141,19 +291,60 @@ fun WirdGlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalWirdColors.current
-    val borderColor = when {
-        goldBorder -> colors.gold.copy(alpha = 0.55f)
-        accentBorder -> colors.accent.copy(alpha = 0.5f)
-        else -> colors.line
+    val shape = RoundedCornerShape(24.dp)
+
+    val rimBrush = when {
+        goldBorder -> Brush.linearGradient(
+            listOf(colors.gold.copy(alpha = 0.85f), colors.gold.copy(alpha = 0.22f), colors.glassRimTop.copy(alpha = 0.35f))
+        )
+        accentBorder -> Brush.linearGradient(
+            listOf(colors.accent.copy(alpha = 0.78f), colors.accent.copy(alpha = 0.2f), colors.glassRimTop.copy(alpha = 0.35f))
+        )
+        else -> Brush.linearGradient(
+            listOf(colors.glassRimTop, colors.line.copy(alpha = 0.28f), colors.glassRimBottom)
+        )
     }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = if (flat) colors.surfaceStrong else colors.surface,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 0.dp,
-        shadowElevation = if (flat) 0.dp else 4.dp
+
+    val fillBrush = if (flat) {
+        Brush.verticalGradient(listOf(colors.surfaceStrong, colors.surfaceStrong))
+    } else {
+        Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (!flat) {
+                    Modifier.shadow(
+                        elevation = 8.dp,
+                        shape = shape,
+                        ambientColor = if (colors.isDark) Color(0x66000000) else Color(0x22356B59),
+                        spotColor = if (colors.isDark) Color(0x55000000) else Color(0x268C6829)
+                    )
+                } else Modifier
+            )
+            .clip(shape)
+            .background(fillBrush)
+            .border(width = 1.dp, brush = rimBrush, shape = shape)
     ) {
+        // Subtle specular light arc across the top of the glass
+        if (!flat) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                colors.glassRimTop.copy(alpha = if (colors.isDark) 0.55f else 0.9f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
         Column(
             modifier = Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -176,11 +367,21 @@ fun WirdAccentButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .liquidSpringPress(0.955f),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.45f) else Color.Transparent
+        ),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor ?: colors.accentDeep,
             contentColor = contentColor ?: Color(0xFFF6FBFA)
+        ),
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 3.dp,
+            pressedElevation = 1.dp
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
     ) {
@@ -209,16 +410,23 @@ fun WirdSoftButton(
         else -> colors.ink
     }
     val bg = when {
-        danger -> colors.danger.copy(alpha = 0.14f)
+        danger -> colors.danger.copy(alpha = 0.16f)
         gold -> colors.goldSoft
-        else -> colors.surfaceStrong
+        else -> colors.glassFillTop.copy(alpha = 0.85f)
+    }
+    val borderColor = when {
+        danger -> colors.danger.copy(alpha = 0.45f)
+        gold -> colors.gold.copy(alpha = 0.45f)
+        else -> colors.glassRimTop.copy(alpha = if (colors.isDark) 0.28f else 0.8f)
     }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, if (danger) colors.danger.copy(alpha = 0.4f) else colors.line),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .liquidSpringPress(0.955f),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = bg, contentColor = fg),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
@@ -243,12 +451,18 @@ fun WirdSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = eyebrow,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.gold
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IslamicStarMedallion(size = 11.dp, color = colors.gold, strokeWidth = 1.2f)
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.gold
+                )
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
@@ -276,18 +490,35 @@ fun WirdSectionBanner(
 ) {
     val colors = LocalWirdColors.current
     val context = LocalContext.current
+    val shape = RoundedCornerShape(26.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .shadow(
+                elevation = 12.dp,
+                shape = shape,
+                ambientColor = Color(0x55000000),
+                spotColor = colors.gold.copy(alpha = 0.22f)
+            )
+            .clip(shape)
             .background(colors.surfaceStrong)
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color(0x88D7AE5E),
+                        Color(0x44EEF6F7),
+                        Color(0x228ED9C1)
+                    )
+                ),
+                shape = shape
+            )
     ) {
         Image(
             painter = painterResource(imageRes),
             contentDescription = title,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
+            modifier = Modifier.matchParentSize()
         )
         Box(
             modifier = Modifier
@@ -295,12 +526,21 @@ fun WirdSectionBanner(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0x9909121A),
-                            Color(0xCC09121A)
+                            Color(0x8007131D),
+                            Color(0xCC07131D)
                         )
                     )
                 )
         )
+        // Subtle Islamic geometric watermark inside banner top-end corner
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawRubElHizb(
+                center = Offset(size.width * 0.12f, size.height * 0.22f),
+                radius = size.height * 0.36f,
+                color = Color(0x1FD7AE5E),
+                strokeWidth = 1.2f * density
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -313,11 +553,17 @@ fun WirdSectionBanner(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = eyebrow,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFD7AE5E)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IslamicStarMedallion(size = 12.dp, color = Color(0xFFD7AE5E), strokeWidth = 1.2f)
+                        Text(
+                            text = eyebrow,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFD7AE5E)
+                        )
+                    }
                     Text(
                         text = title,
                         style = MaterialTheme.typography.headlineSmall,
@@ -363,18 +609,29 @@ fun WirdEmptyState(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
+                .padding(vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft),
+                modifier = Modifier.size(58.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+                IslamicStarMedallion(size = 56.dp, color = colors.gold.copy(alpha = 0.45f), strokeWidth = 1.2f)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = if (colors.isDark) colors.accent else colors.accentDeep,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
             Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted)
@@ -390,28 +647,43 @@ fun WirdProgressMeter(
     fillColor: Color? = null
 ) {
     val colors = LocalWirdColors.current
-    val clamped = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "progress_fill"
+    )
+    val startColor by animateColorAsState(
+        targetValue = fillColor ?: colors.accentDeep,
+        animationSpec = tween(300),
+        label = "progress_color"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(9.dp)
+            .height(10.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(trackColor ?: colors.line)
+            .background(trackColor ?: colors.line.copy(alpha = 0.65f))
+            .border(0.5.dp, colors.glassRimTop.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(clamped)
-                .height(9.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            fillColor ?: colors.accentDeep,
-                            colors.accent
+        if (animatedProgress > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedProgress)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                startColor,
+                                if (fillColor == colors.gold) Color(0xFFEAC87C) else colors.accent
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
     }
 }
 
@@ -425,14 +697,25 @@ fun WirdFilterChip(
 ) {
     val colors = LocalWirdColors.current
     val mod = if (testTag != null) modifier.testTag(testTag) else modifier
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.accentSoft else colors.glassFillTop.copy(alpha = 0.8f),
+        animationSpec = tween(220),
+        label = "chip_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.glassRimTop.copy(alpha = if (colors.isDark) 0.25f else 0.7f),
+        animationSpec = tween(220),
+        label = "chip_border"
+    )
     Surface(
         modifier = mod
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .liquidSpringPress(0.95f)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) colors.accentSoft else colors.surfaceStrong,
-        border = BorderStroke(1.dp, if (selected) colors.accent else colors.line)
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -472,7 +755,7 @@ fun WirdTextField(
         minLines = minLines,
         maxLines = maxLines,
         modifier = base.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.ink,
             unfocusedTextColor = colors.ink,
@@ -495,20 +778,40 @@ fun WirdStatTile(
     highlightGold: Boolean = false
 ) {
     val colors = LocalWirdColors.current
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surfaceStrong,
-        border = BorderStroke(1.dp, if (highlightGold) colors.gold.copy(alpha = 0.4f) else colors.line)
+    val shape = RoundedCornerShape(22.dp)
+    val rimBrush = if (highlightGold) {
+        Brush.linearGradient(listOf(colors.gold.copy(alpha = 0.72f), colors.gold.copy(alpha = 0.16f)))
+    } else {
+        Brush.linearGradient(listOf(colors.glassRimTop, colors.glassRimBottom))
+    }
+
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = 6.dp,
+                shape = shape,
+                ambientColor = if (colors.isDark) Color(0x4D000000) else Color(0x18356B59)
+            )
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
+            .border(1.dp, rimBrush, shape)
     ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawRubElHizb(
+                center = Offset(size.width * 0.12f, size.height * 0.5f),
+                radius = minOf(size.width, size.height) * 0.38f,
+                color = if (highlightGold) colors.gold.copy(alpha = 0.09f) else colors.accent.copy(alpha = 0.07f),
+                strokeWidth = 1f * density
+            )
+        }
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
+            WirdAnimatedCounterText(
                 text = value,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (highlightGold) colors.gold else colors.accent
+                color = if (highlightGold) colors.gold else (if (colors.isDark) colors.accent else colors.accentDeep)
             )
             Text(
                 text = label,

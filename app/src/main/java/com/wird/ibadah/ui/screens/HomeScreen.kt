@@ -2,28 +2,37 @@ package com.wird.ibadah.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Favorite
@@ -43,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -58,12 +69,16 @@ import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.model.WirdRoute
+import com.wird.ibadah.ui.components.IslamicDivider
+import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.WirdGlassCard
 import com.wird.ibadah.ui.components.WirdSoftButton
 import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.glyphIcon
+import com.wird.ibadah.ui.components.liquidSpringPress
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.drawRubElHizb
 
 @Composable
 fun HomeScreen(
@@ -94,12 +109,31 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            // Hero Verse Card with Shah Mosque background
+            val heroShape = RoundedCornerShape(30.dp)
+            // Illuminated Islamic Glass Hero Verse Card with Shah Mosque background
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = heroShape,
+                        ambientColor = Color(0x66000000),
+                        spotColor = colors.gold.copy(alpha = 0.25f)
+                    )
+                    .clip(heroShape)
                     .background(colors.surfaceStrong)
+                    .border(
+                        width = 1.2.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color(0xAAD7AE5E),
+                                Color(0x66EEF6F7),
+                                Color(0x338ED9C1),
+                                Color(0x55D7AE5E)
+                            )
+                        ),
+                        shape = heroShape
+                    )
             ) {
                 Image(
                     painter = painterResource(R.drawable.shah_mosque),
@@ -113,12 +147,27 @@ fun HomeScreen(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xA6071119),
-                                    Color(0xD9071119)
+                                    Color(0x9607131D),
+                                    Color(0xDB07131D)
                                 )
                             )
                         )
                 )
+                // Delicate Rub el Hizb watermark framing the verse
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawRubElHizb(
+                        center = Offset(size.width * 0.14f, size.height * 0.52f),
+                        radius = minOf(size.width, size.height) * 0.42f,
+                        color = Color(0x1FD7AE5E),
+                        strokeWidth = 1.2f * density
+                    )
+                    drawRubElHizb(
+                        center = Offset(size.width * 0.88f, size.height * 0.22f),
+                        radius = minOf(size.width, size.height) * 0.18f,
+                        color = Color(0x188ED9C1),
+                        strokeWidth = 1f * density
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -132,57 +181,88 @@ fun HomeScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0x33D7AE5E),
-                            border = BorderStroke(1.dp, Color(0x66D7AE5E))
+                            color = Color(0x38D7AE5E),
+                            border = BorderStroke(1.dp, Color(0x88D7AE5E))
                         ) {
-                            Text(
-                                text = ArabicFormatting.hijriTodayLabel(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFD7AE5E),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                IslamicStarMedallion(size = 11.dp, color = Color(0xFFEAC87C), filled = true)
+                                Text(
+                                    text = ArabicFormatting.hijriTodayLabel(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFFF3D999)
+                                )
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            IconButton(
-                                onClick = { viewModel.toggleVerseFavorite(verseId) },
-                                modifier = Modifier.testTag("hero_favorite_button")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .liquidSpringPress(0.9f)
+                                    .clip(CircleShape)
+                                    .background(Color(0x28FFFFFF))
+                                    .border(1.dp, Color(0x38FFFFFF), CircleShape)
+                                    .clickable { viewModel.toggleVerseFavorite(verseId) }
+                                    .testTag("hero_favorite_button"),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = if (isFav) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
                                     contentDescription = if (isFav) "إزالة من المفضلة" else "إضافة إلى المفضلة",
-                                    tint = if (isFav) Color(0xFFE49D8B) else Color(0xFFEEF6F7)
+                                    tint = if (isFav) Color(0xFFE49D8B) else Color(0xFFEEF6F7),
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
-                            IconButton(
-                                onClick = { viewModel.nextHomeVerse() },
-                                modifier = Modifier.testTag("hero_next_verse_button")
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .liquidSpringPress(0.9f)
+                                    .clip(CircleShape)
+                                    .background(Color(0x28FFFFFF))
+                                    .border(1.dp, Color(0x38FFFFFF), CircleShape)
+                                    .clickable { viewModel.nextHomeVerse() }
+                                    .testTag("hero_next_verse_button"),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Refresh,
                                     contentDescription = "آية أخرى",
-                                    tint = Color(0xFF8ED9C1)
+                                    tint = Color(0xFF8ED9C1),
+                                    modifier = Modifier.size(21.dp)
                                 )
                             }
                         }
                     }
 
-                    Text(
-                        text = verse.text,
-                        fontFamily = AmiriFontFamily,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color(0xFFEEF6F7)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "سورة ${verse.surah} · آية ${ArabicFormatting.number(verse.ayah)}${if (verse.category.isNotBlank()) " · ${verse.category}" else ""}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF8ED9C1)
-                        )
+                    AnimatedContent(
+                        targetState = verse,
+                        transitionSpec = {
+                            (fadeIn(tween(260)) + slideInVertically(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) { it / 4 }) togetherWith
+                                (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 4 })
+                        },
+                        label = "hero_verse_transition"
+                    ) { v ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "﴿ ${v.text} ﴾",
+                                fontFamily = AmiriFontFamily,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color(0xFFF6FBFA)
+                            )
+                            Text(
+                                text = "سورة ${v.surah} · آية ${ArabicFormatting.number(v.ayah)}${if (v.category.isNotBlank()) " · ${v.category}" else ""}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF8ED9C1)
+                            )
+                        }
                     }
 
                     Text(
@@ -211,21 +291,34 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { libraryExpanded = !libraryExpanded }
                         .testTag("home_thematic_library_toggle")
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("آيات القرآن حسب الموضوع", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        val count = state.thematicGroups.sumOf { it.verses.size }
-                        Text(
-                            text = "${ArabicFormatting.number(state.thematicGroups.size)} موضوعاً · ${ArabicFormatting.number(count)} آية",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.muted
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            IslamicStarMedallion(size = 38.dp, color = colors.gold.copy(alpha = 0.45f), strokeWidth = 1.2f)
+                            IslamicStarMedallion(size = 16.dp, color = colors.gold, filled = true)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("آيات القرآن حسب الموضوع", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                            val count = state.thematicGroups.sumOf { it.verses.size }
+                            Text(
+                                text = "${ArabicFormatting.number(state.thematicGroups.size)} موضوعاً · ${ArabicFormatting.number(count)} آية",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted
+                            )
+                        }
                     }
                     Icon(
                         imageVector = if (libraryExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
@@ -251,7 +344,7 @@ fun HomeScreen(
             }
         }
 
-        // 2 Core Stat Tiles
+        // 2 Core Animated Stat Tiles
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -262,7 +355,8 @@ fun HomeScreen(
                     label = "مجموع التسبيحات المحفوظة",
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .liquidSpringPress(0.955f)
+                        .clip(RoundedCornerShape(22.dp))
                         .clickable { viewModel.navigate(WirdRoute.DHIKR) }
                 )
                 WirdStatTile(
@@ -271,10 +365,15 @@ fun HomeScreen(
                     highlightGold = true,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .liquidSpringPress(0.955f)
+                        .clip(RoundedCornerShape(22.dp))
                         .clickable { viewModel.navigate(WirdRoute.ACHIEVEMENTS) }
                 )
             }
+        }
+
+        item {
+            IslamicDivider()
         }
 
         // Shortcuts Header
@@ -284,7 +383,13 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("أقسامك السريعة", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IslamicStarMedallion(size = 13.dp, color = colors.gold, filled = true)
+                    Text("أقسامك السريعة", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                }
                 WirdSoftButton(
                     text = "تخصيص",
                     onClick = { viewModel.navigate(WirdRoute.SETTINGS) }
@@ -317,8 +422,8 @@ private fun ThematicCategorySection(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceStrong,
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceStrong.copy(alpha = 0.85f),
         border = BorderStroke(1.dp, colors.line)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -364,7 +469,7 @@ private fun ThematicCategorySection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(v.text, fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                                    Text("﴿ ${v.text} ﴾", fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
                                     Text(
                                         text = "سورة ${v.surah} · آية ${ArabicFormatting.number(v.ayah)}",
                                         style = MaterialTheme.typography.labelSmall,
@@ -394,16 +499,26 @@ private fun HomeShortcutCard(
     onClick: () -> Unit
 ) {
     val colors = LocalWirdColors.current
-    Surface(
+    val shape = RoundedCornerShape(22.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .heightIn(min = 66.dp)
+            .liquidSpringPress(0.965f)
+            .shadow(
+                elevation = 5.dp,
+                shape = shape,
+                ambientColor = if (colors.isDark) Color(0x44000000) else Color(0x16356B59)
+            )
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(listOf(colors.glassRimTop, colors.glassRimBottom)),
+                shape = shape
+            )
             .clickable(onClick = onClick)
-            .testTag("home_shortcut_${route.id}"),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.line)
+            .testTag("home_shortcut_${route.id}")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -411,23 +526,36 @@ private fun HomeShortcutCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft),
+                modifier = Modifier.size(46.dp),
                 contentAlignment = Alignment.Center
             ) {
+                IslamicStarMedallion(
+                    size = 46.dp,
+                    color = colors.accentSoft,
+                    filled = true
+                )
+                IslamicStarMedallion(
+                    size = 46.dp,
+                    color = colors.gold.copy(alpha = 0.42f),
+                    strokeWidth = 1f
+                )
                 Icon(
                     imageVector = glyphIcon(route.glyph),
                     contentDescription = route.label,
                     tint = if (colors.isDark) colors.accent else colors.accentDeep,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(route.label, style = MaterialTheme.typography.titleMedium, color = colors.ink)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                contentDescription = null,
+                tint = colors.gold.copy(alpha = 0.72f),
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

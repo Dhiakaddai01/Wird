@@ -50,8 +50,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -82,14 +82,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
-import com.wird.ibadah.model.CalendarAppointment
 import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
@@ -97,7 +95,6 @@ import com.wird.ibadah.model.DuaItem
 import com.wird.ibadah.model.ReflectionItem
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.AllSectionsPickerDialog
-import com.wird.ibadah.ui.components.AppointmentEditDialog
 import com.wird.ibadah.ui.components.ChallengeEditDialog
 import com.wird.ibadah.ui.components.DailyTaskEditDialog
 import com.wird.ibadah.ui.components.DhikrEditDialog
@@ -109,8 +106,6 @@ import com.wird.ibadah.ui.components.WirdReminderDialog
 import com.wird.ibadah.ui.components.glyphIcon
 import com.wird.ibadah.ui.components.liquidSpringPress
 import com.wird.ibadah.ui.screens.AchievementsScreen
-import com.wird.ibadah.ui.screens.AiAssistantScreen
-import com.wird.ibadah.ui.screens.CalendarScreen
 import com.wird.ibadah.ui.screens.ChallengesScreen
 import com.wird.ibadah.ui.screens.DailyPlanScreen
 import com.wird.ibadah.ui.screens.DhikrScreen
@@ -118,7 +113,6 @@ import com.wird.ibadah.ui.screens.DuaScreen
 import com.wird.ibadah.ui.screens.HadithsScreen
 import com.wird.ibadah.ui.screens.HomeScreen
 import com.wird.ibadah.ui.screens.IdeasScreen
-import com.wird.ibadah.ui.screens.PrivateWorshipScreen
 import com.wird.ibadah.ui.screens.ProfileScreen
 import com.wird.ibadah.ui.screens.QuranFavoritesScreen
 import com.wird.ibadah.ui.screens.ReflectionsScreen
@@ -132,7 +126,6 @@ import com.wird.ibadah.ui.theme.currentIslamicAtmosphere
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
-import kotlin.math.roundToInt
 
 private val PRIMARY_SWIPE_ROUTES = listOf(
     WirdRoute.HOME,
@@ -154,7 +147,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
             var editingChallenge by remember { mutableStateOf<ChallengeItem?>(null) }
             var editingReflection by remember { mutableStateOf<ReflectionItem?>(null) }
             var editingDailyTask by remember { mutableStateOf<DailyTask?>(null) }
-            var editingAppointment by remember { mutableStateOf<Pair<String, CalendarAppointment>?>(null) }
 
             val initialPrimaryIndex = PRIMARY_SWIPE_ROUTES.indexOf(state.currentRoute).coerceAtLeast(0)
             val pagerState = rememberPagerState(
@@ -207,8 +199,7 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
             )
 
             BackHandler(
-                enabled = state.privateWorship.blackoutMode ||
-                    state.contextMenu != null ||
+                enabled = state.contextMenu != null ||
                     state.reminderDialog != null ||
                     state.sectionsPickerOpen ||
                     state.routeHistory.isNotEmpty() ||
@@ -444,30 +435,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                         }
                     }
                 }
-
-                // Full-screen Blackout Mode for Night Worship
-                if (state.privateWorship.blackoutMode) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { viewModel.setBlackoutMode(false) }
-                            .testTag("night_blackout_overlay"),
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        Text(
-                            text = "اضغط في أي مكان للعودة",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF424A4C),
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .padding(bottom = 28.dp)
-                        )
-                    }
-                }
             }
 
             if (state.sectionsPickerOpen) {
@@ -488,7 +455,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                     onEditChallenge = { editingChallenge = it },
                     onEditReflection = { editingReflection = it },
                     onEditDailyTask = { editingDailyTask = it },
-                    onEditAppointment = { dateKey, appt -> editingAppointment = dateKey to appt },
                     onDismiss = { viewModel.dismissContextMenu() }
                 )
             }
@@ -541,14 +507,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                     initial = item,
                     onSave = { viewModel.saveDailyTask(it) },
                     onDismiss = { editingDailyTask = null }
-                )
-            }
-            editingAppointment?.let { (dateKey, appt) ->
-                AppointmentEditDialog(
-                    initialDate = dateKey,
-                    initial = appt,
-                    onSave = { dk, t, c, tm, r -> viewModel.addOrEditAppointment(dk, t, c, tm, r, editId = appt.id) },
-                    onDismiss = { editingAppointment = null }
                 )
             }
         }
@@ -625,20 +583,17 @@ private fun WirdGlassTopBar(
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Box(
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(colors.accentDeep, colors.accent.copy(alpha = 0.85f))
+                                    )
+                                )
+                                .border(1.dp, colors.gold.copy(alpha = 0.72f), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            IslamicStarMedallion(
-                                size = 28.dp,
-                                color = colors.accentDeep,
-                                filled = true
-                            )
-                            IslamicStarMedallion(
-                                size = 28.dp,
-                                color = colors.gold.copy(alpha = 0.85f),
-                                strokeWidth = 1f,
-                                filled = false
-                            )
                             Text(
                                 text = "و",
                                 fontFamily = AmiriFontFamily,
@@ -871,8 +826,27 @@ private fun WirdFloatingGlassDock(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(50.dp)
                             .liquidSpringPress(0.90f)
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = CircleShape,
+                                ambientColor = Color(0x55000000),
+                                spotColor = colors.accent.copy(alpha = 0.35f)
+                            )
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(colors.accentDeep, colors.accent.copy(alpha = 0.88f))
+                                )
+                            )
+                            .border(
+                                width = 1.5.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(colors.gold.copy(alpha = 0.9f), Color.White.copy(alpha = 0.35f))
+                                ),
+                                shape = CircleShape
+                            )
                             .pointerInput(Unit) {
                                 detectVerticalDragGestures(
                                     onDragStart = { cumulativeDrag = 0f },
@@ -890,22 +864,11 @@ private fun WirdFloatingGlassDock(
                             .testTag("bottom_sections_fab"),
                         contentAlignment = Alignment.Center
                     ) {
-                        IslamicStarMedallion(
-                            size = 50.dp,
-                            color = colors.accentDeep,
-                            filled = true
-                        )
-                        IslamicStarMedallion(
-                            size = 50.dp,
-                            color = colors.gold.copy(alpha = 0.85f),
-                            strokeWidth = 1.2f,
-                            filled = false
-                        )
                         Icon(
-                            imageVector = Icons.Outlined.GridView,
+                            imageVector = Icons.Rounded.GridView,
                             contentDescription = "الأقسام",
                             tint = Color(0xFFF6FBFA),
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(23.dp)
                         )
                     }
                 }
@@ -960,11 +923,11 @@ private fun DockTabItem(
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = glyphIcon(route.glyph),
+            imageVector = glyphIcon(route.glyph, filled = selected),
             contentDescription = route.label,
             tint = fg,
             modifier = Modifier
-                .size(22.dp)
+                .size(23.dp)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale
@@ -1043,10 +1006,10 @@ private fun WirdSidebar(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = glyphIcon(route.glyph),
+                                imageVector = glyphIcon(route.glyph, filled = active),
                                 contentDescription = route.label,
                                 tint = if (active) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.muted,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
@@ -1074,14 +1037,11 @@ private fun WirdSecondaryRouteHost(
         WirdRoute.CHALLENGES -> ChallengesScreen(state, viewModel)
         WirdRoute.REFLECTIONS -> ReflectionsScreen(state, viewModel)
         WirdRoute.ACHIEVEMENTS -> AchievementsScreen(state, viewModel)
-        WirdRoute.CALENDAR -> CalendarScreen(state, viewModel)
         WirdRoute.QURAN_FAVORITES -> QuranFavoritesScreen(state, viewModel)
         WirdRoute.DAILY_PLAN -> DailyPlanScreen(state, viewModel)
         WirdRoute.IDEAS -> IdeasScreen(state, viewModel)
         WirdRoute.SHARES -> SharesScreen(state, viewModel)
-        WirdRoute.AI_ASSISTANT -> AiAssistantScreen(state, viewModel)
         WirdRoute.HADITHS -> HadithsScreen(state, viewModel)
-        WirdRoute.PRIVATE_WORSHIP -> PrivateWorshipScreen(state, viewModel)
         WirdRoute.SETTINGS -> SettingsScreen(state, viewModel)
         else -> HomeScreen(state, viewModel)
     }

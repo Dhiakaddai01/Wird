@@ -148,7 +148,7 @@ object DailyPlanLogic {
 
     fun achievementMetrics(plan: DailyPlan, todayKey: String = ArabicFormatting.todayKey()): DailyPlanAchievementMetrics {
         val dayKeys = plan.days.keys.toMutableSet()
-        val lastDate = LocalDate.parse(todayKey)
+        val lastDate = runCatching { LocalDate.parse(todayKey) }.getOrElse { LocalDate.now() }
         for (task in plan.tasks) {
             if (!task.alwaysDone) continue
             var current = runCatching { LocalDate.parse(task.alwaysDoneSince.ifBlank { todayKey }) }.getOrDefault(lastDate)

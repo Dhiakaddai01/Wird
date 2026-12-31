@@ -20,11 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Notifications
@@ -35,11 +32,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
-import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.NotificationCategorySetting
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.WirdAccentButton
@@ -73,9 +66,7 @@ fun SettingsScreen(
             "appearance" to true,
             "haptics" to false,
             "notifications" to true,
-            "home" to false,
-            "ai" to false,
-            "backup" to false
+            "home" to false
         )
     }
 
@@ -84,15 +75,6 @@ fun SettingsScreen(
     ) {
         viewModel.refreshNotificationPermissionState()
     }
-    val exportZipLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> if (uri != null) viewModel.exportZipToUri(uri) }
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) viewModel.importBackupAuto(uri) }
-
-    var googleKeyInput by remember { mutableStateOf("") }
-    var openRouterKeyInput by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier
@@ -103,7 +85,7 @@ fun SettingsScreen(
     ) {
         item {
             WirdSectionHeader(
-                eyebrow = "التخصيص والنسخ الاحتياطي",
+                eyebrow = "التخصيص والتنبيهات",
                 title = "الإعدادات"
             ) {
                 WirdSoftButton(
@@ -121,9 +103,9 @@ fun SettingsScreen(
         item {
             SettingsCard("المظهر", expanded["appearance"] == true, { expanded["appearance"] = !(expanded["appearance"] ?: false) }) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdFilterChip("تلقائي", selected = prefs.theme == "system", onClick = { viewModel.updatePreferences { it.copy(theme = "system") } })
-                    WirdFilterChip("فاتح (عاجي)", selected = prefs.theme == "light", onClick = { viewModel.updatePreferences { it.copy(theme = "light") } })
-                    WirdFilterChip("داكن (أوبسيديان)", selected = prefs.theme == "dark", onClick = { viewModel.updatePreferences { it.copy(theme = "dark") } })
+                    WirdFilterChip("تلقائي", selected = prefs.theme == "system", onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(theme = "system") } })
+                    WirdFilterChip("فاتح (عاجي)", selected = prefs.theme == "light", onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(theme = "light") } })
+                    WirdFilterChip("داكن (أوبسيديان)", selected = prefs.theme == "dark", onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(theme = "dark") } })
                 }
             }
         }
@@ -139,7 +121,7 @@ fun SettingsScreen(
                     Text("اهتزاز خفيف عند التسبيح والضغط", style = MaterialTheme.typography.bodyMedium, color = colors.ink, modifier = Modifier.weight(1f))
                     Switch(
                         checked = prefs.haptics,
-                        onCheckedChange = { enabled -> viewModel.updatePreferences { it.copy(haptics = enabled) } }
+                        onCheckedChange = { enabled -> viewModel.updatePreferences(syncWorkers = false) { it.copy(haptics = enabled) } }
                     )
                 }
             }
@@ -176,7 +158,7 @@ fun SettingsScreen(
                     Switch(
                         checked = notif.enabled,
                         onCheckedChange = { on ->
-                            viewModel.updatePreferences { it.copy(notificationSettings = notif.copy(enabled = on)) }
+                            viewModel.updatePreferences(syncWorkers = true) { it.copy(notificationSettings = notif.copy(enabled = on)) }
                         }
                     )
                 }
@@ -186,15 +168,15 @@ fun SettingsScreen(
                     onClick = { viewModel.sendTestNotification() },
                     modifier = Modifier.fillMaxWidth()
                 )
-                listOf("dhikr" to "الأذكار", "dua" to "الأدعية", "calendar" to "التقويم").forEach { (key, label) ->
+                listOf("dhikr" to "الأذكار", "dua" to "الأدعية").forEach { (key, label) ->
                     val cat = notif.categories[key] ?: NotificationCategorySetting()
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = colors.surfaceStrong,
                         border = BorderStroke(1.dp, colors.line)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -205,31 +187,29 @@ fun SettingsScreen(
                                     checked = cat.enabled,
                                     onCheckedChange = { on ->
                                         val nextCats = notif.categories + (key to cat.copy(enabled = on))
-                                        viewModel.updatePreferences { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
+                                        viewModel.updatePreferences(syncWorkers = true) { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
                                     }
                                 )
                             }
-                            if (key != "calendar") {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("تكرار دوري تلقائي", style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                                    Switch(
-                                        checked = cat.repeatEnabled,
-                                        onCheckedChange = { on ->
-                                            val nextCats = notif.categories + (key to cat.copy(repeatEnabled = on))
-                                            viewModel.updatePreferences { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
-                                        }
-                                    )
-                                }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("تكرار دوري تلقائي", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                                Switch(
+                                    checked = cat.repeatEnabled,
+                                    onCheckedChange = { on ->
+                                        val nextCats = notif.categories + (key to cat.copy(repeatEnabled = on))
+                                        viewModel.updatePreferences(syncWorkers = true) { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
+                                    }
+                                )
                             }
                             WirdTextField(
                                 value = cat.title,
                                 onValueChange = { v ->
                                     val nextCats = notif.categories + (key to cat.copy(title = v))
-                                    viewModel.updatePreferences { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
+                                    viewModel.updatePreferences(syncWorkers = false) { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
                                 },
                                 label = "عنوان تنبيه $label"
                             )
@@ -237,7 +217,7 @@ fun SettingsScreen(
                                 value = cat.body,
                                 onValueChange = { v ->
                                     val nextCats = notif.categories + (key to cat.copy(body = v))
-                                    viewModel.updatePreferences { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
+                                    viewModel.updatePreferences(syncWorkers = false) { it.copy(notificationSettings = notif.copy(categories = nextCats)) }
                                 },
                                 label = "نص التنبيه"
                             )
@@ -252,8 +232,8 @@ fun SettingsScreen(
             SettingsCard("تخصيص الشاشة الرئيسية", expanded["home"] == true, { expanded["home"] = !(expanded["home"] ?: false) }) {
                 Text("ترتيب الأقسام", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WirdFilterChip("الترتيب الافتراضي", selected = prefs.homeSort != "manual", onClick = { viewModel.updatePreferences { it.copy(homeSort = "default") } })
-                    WirdFilterChip("ترتيب يدوي", selected = prefs.homeSort == "manual", onClick = { viewModel.updatePreferences { it.copy(homeSort = "manual") } })
+                    WirdFilterChip("الترتيب الافتراضي", selected = prefs.homeSort != "manual", onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(homeSort = "default") } })
+                    WirdFilterChip("ترتيب يدوي", selected = prefs.homeSort == "manual", onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(homeSort = "manual") } })
                 }
                 Text("الأقسام الظاهرة", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -264,7 +244,7 @@ fun SettingsScreen(
                             selected = active,
                             onClick = {
                                 val next = if (active) prefs.homeSections - r.id else prefs.homeSections + r.id
-                                viewModel.updatePreferences { it.copy(homeSections = next) }
+                                viewModel.updatePreferences(syncWorkers = false) { it.copy(homeSections = next) }
                             }
                         )
                     }
@@ -275,7 +255,7 @@ fun SettingsScreen(
                     val orderedIds = prefs.homeOrder.filter { id -> selectedRoutes.any { it.id == id } } +
                         selectedRoutes.map { it.id }.filter { it !in prefs.homeOrder }
                     orderedIds.forEach { id ->
-                        val route = WirdRoute.fromId(id)
+                        val route = WirdRoute.fromIdOrNull(id) ?: return@forEach
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -295,115 +275,6 @@ fun SettingsScreen(
                 }
             }
         }
-
-        // 5. AI Providers & Agents
-        item {
-            SettingsCard("مزودو الذكاء الاصطناعي والوكلاء", expanded["ai"] == true, { expanded["ai"] = !(expanded["ai"] ?: false) }) {
-                Text(
-                    text = "Google: ${if (state.ai.googleConfigured) "مضبوط" else "غير مضبوط"} · OpenRouter: ${if (state.ai.openRouterConfigured) "مضبوط" else "غير مضبوط"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.gold
-                )
-                WirdTextField(googleKeyInput, { googleKeyInput = it }, "مفتاح Google Gemini API")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdAccentButton(
-                        text = "حفظ Google",
-                        onClick = { viewModel.saveAiProviderKey("google", googleKeyInput); googleKeyInput = "" },
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (state.ai.googleConfigured) {
-                        WirdSoftButton(text = "حذف", danger = true, onClick = { viewModel.deleteAiProviderKey("google") })
-                    }
-                }
-                WirdTextField(openRouterKeyInput, { openRouterKeyInput = it }, "مفتاح OpenRouter API")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdAccentButton(
-                        text = "حفظ OpenRouter",
-                        onClick = { viewModel.saveAiProviderKey("openrouter", openRouterKeyInput); openRouterKeyInput = "" },
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (state.ai.openRouterConfigured) {
-                        WirdSoftButton(text = "حذف", danger = true, onClick = { viewModel.deleteAiProviderKey("openrouter") })
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("الوكلاء (${ArabicFormatting.number(state.ai.agents.size)}/٥)", style = MaterialTheme.typography.titleSmall, color = colors.ink)
-                    WirdSoftButton(text = "وكيل جديد", icon = Icons.Outlined.Add, onClick = { viewModel.beginEditAgent(null) })
-                }
-
-                state.ai.agents.forEach { ag ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.surfaceStrong,
-                        border = BorderStroke(1.dp, colors.line)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(ag.name, style = MaterialTheme.typography.titleSmall, color = colors.ink)
-                                Text("${ag.provider} · ${ag.model}", style = MaterialTheme.typography.labelSmall, color = colors.muted)
-                            }
-                            Row {
-                                IconButton(onClick = { viewModel.testAiModel(ag.provider, ag.model) }) {
-                                    Text("فحص", style = MaterialTheme.typography.labelSmall, color = colors.accent)
-                                }
-                                IconButton(onClick = { viewModel.beginEditAgent(ag) }) {
-                                    Icon(Icons.Outlined.Edit, contentDescription = "تعديل الوكيل", tint = colors.gold)
-                                }
-                                if (state.ai.agents.size > 1) {
-                                    IconButton(onClick = { viewModel.deleteAgent(ag.id) }) {
-                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "حذف الوكيل", tint = colors.danger)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Local Backup & Restore
-        item {
-            SettingsCard("النسخ الاحتياطي والاستعادة", expanded["backup"] == true, { expanded["backup"] = !(expanded["backup"] ?: false) }) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdAccentButton(
-                        text = "تصدير نسخة احتياطية",
-                        onClick = { exportZipLauncher.launch("wird-backup-${ArabicFormatting.todayKey()}.zip") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    WirdSoftButton(
-                        text = "استعادة نسخة احتياطية",
-                        onClick = { importBackupLauncher.launch(arrayOf("application/zip", "application/json", "*/*")) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
-
-    state.ai.editingAgent?.let { agent ->
-        AiAgentEditDialog(
-            initial = agent,
-            onSave = { updated ->
-                val list = state.ai.agents
-                val next = if (list.any { it.id == updated.id }) {
-                    list.map { if (it.id == updated.id) updated else it }
-                } else {
-                    list + updated
-                }
-                viewModel.saveAgents(next)
-            },
-            onDismiss = { viewModel.saveAgents(state.ai.agents, toastMsg = "") }
-        )
     }
 }
 

@@ -13,19 +13,17 @@ enum class WirdRoute(
     CHALLENGES("challenges", "التحديات", "flag-triangle-right"),
     REFLECTIONS("reflections", "التأملات", "sparkles"),
     ACHIEVEMENTS("achievements", "الإنجازات", "award"),
-    CALENDAR("calendar", "تقويم الأنشطة", "calendar-days"),
     QURAN_FAVORITES("quran-favorites", "الآيات المفضلة", "heart"),
     DAILY_PLAN("daily-plan", "يومي", "list-check"),
     IDEAS("ideas", "مسودة الأفكار", "notebook-pen"),
     SHARES("shares", "مشاركاتي", "share-2"),
-    AI_ASSISTANT("ai-assistant", "مساعد وِرد", "bot"),
     HADITHS("hadiths", "الأحاديث النبوية", "book-open-check"),
-    PRIVATE_WORSHIP("private-worship", "العبادات السرية", "moon-star"),
     PROFILE("profile", "بطاقة المسلم", "id-card"),
     SETTINGS("settings", "الإعدادات", "settings-2");
 
     companion object {
         fun fromId(id: String): WirdRoute = entries.firstOrNull { it.id == id } ?: HOME
+        fun fromIdOrNull(id: String): WirdRoute? = entries.firstOrNull { it.id == id }
     }
 }
 
@@ -82,23 +80,6 @@ data class ReflectionItem(
     val text: String = "",
     val ayah: String = "",
     val sourceShareId: String = ""
-)
-
-@Serializable
-data class CalendarAppointment(
-    val id: String,
-    val title: String = "",
-    val category: String = "",
-    val time: String = "",
-    val reason: String = ""
-)
-
-@Serializable
-data class CalendarDay(
-    val active: Boolean = false,
-    val note: String = "",
-    val title: String = "",
-    val appointments: List<CalendarAppointment> = emptyList()
 )
 
 @Serializable
@@ -189,56 +170,6 @@ data class QuranFavorite(
 )
 
 @Serializable
-data class NightActivity(
-    val id: String,
-    val type: String, // "qiyam", "dua", "quran", "dhikr", "other"
-    val title: String,
-    val elapsedSeconds: Long = 0,
-    val timerStartedAt: String = "",
-    val notes: String = "",
-    val shafPairsGoal: Int = 4,
-    val shafPairsDone: Int = 0,
-    val witrRakahs: Int = 1,
-    val witrDone: Boolean = false,
-    val count: Int = 0,
-    val targetCount: Int = 1,
-    val durationMinutes: Int = 10,
-    val text: String = "",
-    val startPage: Int = 1,
-    val currentPage: Int = 1,
-    val targetPages: Int = 2,
-    val dhikrName: String = "سبحان الله"
-)
-
-@Serializable
-data class NightSession(
-    val id: String,
-    val nightDate: String = "",
-    val windowStartAt: String = "",
-    val fajrAt: String = "",
-    val startedAt: String = "",
-    val endedAt: String = "",
-    val endReason: String = "",
-    val status: String = "active",
-    val activities: List<NightActivity> = emptyList()
-)
-
-@Serializable
-data class PrayerSchedule(
-    val date: String,
-    val isha: String,
-    val fajr: String,
-    val hijri: String = ""
-)
-
-data class NightWindow(
-    val nightDate: String,
-    val startAt: String,
-    val fajrAt: String,
-    val status: String // "open" or "upcoming"
-)
-
-@Serializable
 data class UserProfile(
     val name: String = "",
     val title: String = "",
@@ -300,13 +231,6 @@ data class NotificationSettings(
                 intervalMinutes = 360,
                 title = "تذكير الدعاء",
                 body = "خصص لحظة لدعاء تحبه."
-            ),
-            "calendar" to NotificationCategorySetting(
-                enabled = true,
-                repeatEnabled = false,
-                intervalMinutes = 15,
-                title = "موعد في التقويم",
-                body = "لديك موعد أو نشاط قريب."
             )
         )
     }
@@ -346,83 +270,15 @@ data class HadithCatalog(
 )
 
 @Serializable
-data class AiAttachment(
-    val name: String,
-    val type: String,
-    val size: Long = 0,
-    val localPath: String = ""
-)
-
-@Serializable
-data class AiActivityStep(
-    val type: String,
-    val resource: String = "",
-    val summary: String
-)
-
-@Serializable
-data class AiPendingAction(
-    val id: String,
-    val resource: String,
-    val description: String,
-    val preview: String,
-    val previousPreview: String,
-    val proposedJson: String = "",
-    val status: String = "pending" // "pending", "applied", "cancelled"
-)
-
-@Serializable
-data class AiMessage(
-    val id: String,
-    val role: String, // "user", "assistant"
-    val text: String = "",
-    val agentName: String = "",
-    val attachments: List<AiAttachment> = emptyList(),
-    val activity: List<AiActivityStep> = emptyList(),
-    val pendingActions: List<AiPendingAction> = emptyList(),
-    val createdAt: String = "",
-    val retryMessageId: String = "",
-    val isError: Boolean = false
-)
-
-@Serializable
-data class AiChat(
-    val id: String,
-    val title: String = "",
-    val createdAt: String = "",
-    val updatedAt: String = "",
-    val messages: List<AiMessage> = emptyList()
-)
-
-@Serializable
-data class AiAgent(
-    val id: String,
-    val name: String,
-    val provider: String = "google", // "google" or "openrouter"
-    val model: String = "gemini-2.5-flash",
-    val goal: String = "",
-    val readResources: List<String> = emptyList(),
-    val writeResources: List<String> = emptyList()
-)
-
-@Serializable
-data class AiModelInfo(
-    val id: String,
-    val displayName: String = ""
-)
-
-@Serializable
 data class AppPreferences(
     val theme: String = "dark", // "system", "light", "dark"
     val haptics: Boolean = true,
     val homeSort: String = "default", // "default", "manual"
     val homeSections: List<String> = listOf(
-        "daily-plan", "dua", "quran-favorites", "reflections", "private-worship", "calendar", "ideas"
+        "daily-plan", "dua", "quran-favorites", "reflections", "hadiths", "challenges", "ideas"
     ),
     val homeOrder: List<String> = emptyList(),
     val favoriteVerseLayout: String = "grid", // "grid", "list"
-    val prayerCity: String = "Mecca",
-    val prayerCountry: String = "Saudi Arabia",
     val notificationSettings: NotificationSettings = NotificationSettings()
 )
 
@@ -446,14 +302,11 @@ data class AppState(
     val reflections: List<ReflectionItem> = emptyList(),
     val achievementBadges: List<String> = emptyList(),
     val hadithsCustom: List<HadithItem> = emptyList(),
-    val calendarEvents: Map<String, CalendarDay> = emptyMap(),
     val ideaNotes: List<IdeaNote> = emptyList(),
     val shares: List<ShareItem> = emptyList(),
     val quranFavorites: List<QuranFavorite> = emptyList(),
     val dailyPlan: DailyPlan = DailyPlan(),
-    val nightSessions: List<NightSession> = emptyList(),
     val profile: UserProfile = UserProfile(),
-    val aiChats: List<AiChat> = emptyList(),
     val reminders: List<ReminderItem> = emptyList(),
     val preferences: AppPreferences = AppPreferences()
 )

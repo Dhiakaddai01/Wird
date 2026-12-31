@@ -235,7 +235,7 @@ fun ProfileScreen(
                     WirdStatTile(ArabicFormatting.number(app.dailyPlan.tasks.size), "مهام اليومي", Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(app.nightSessions.size), "العبادات الليلية", Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(app.hadithsCustom.size), "الأحاديث المضافة", Modifier.weight(1f))
                     WirdStatTile(ArabicFormatting.number(app.shares.size), "المشاركات", Modifier.weight(1f))
                 }
             }

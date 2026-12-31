@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -17,16 +16,14 @@ import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.domain.DuaTrackingLogic
-import com.wird.ibadah.domain.NightWorshipLogic
 import com.wird.ibadah.domain.ThematicVerses
 import com.wird.ibadah.model.*
-import com.wird.ibadah.network.AiAgentClient
-import com.wird.ibadah.network.PrayerTimesClient
 import com.wird.ibadah.network.QuranApiClient
 import com.wird.ibadah.system.HapticsHelper
 import com.wird.ibadah.system.NotificationHelper
 import com.wird.ibadah.system.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,37 +36,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 data class ContextMenuTarget(val type: String, val itemId: String)
 
 data class ReminderDialogTarget(val kind: String, val itemId: String, val title: String, val body: String)
-
-data class AiUiState(
-    val agents: List<AiAgent> = emptyList(),
-    val selectedAgentId: String = "",
-    val selectedChatId: String = "",
-    val googleConfigured: Boolean = false,
-    val openRouterConfigured: Boolean = false,
-    val modelsByProvider: Map<String, List<AiModelInfo>> = emptyMap(),
-    val draftAttachments: List<Pair<Uri, AiAttachment>> = emptyList(),
-    val draftMessageText: String = "",
-    val isSending: Boolean = false,
-    val thinkingElapsedSeconds: Int = 0,
-    val editingAgent: AiAgent? = null,
-    val agentSaveStatus: String = ""
-)
-
-data class PrivateWorshipUiState(
-    val loading: Boolean = false,
-    val error: String = "",
-    val schedules: Map<String, PrayerSchedule> = emptyMap(),
-    val nightWindow: NightWindow? = null,
-    val blackoutMode: Boolean = false,
-    val nowEpochMillis: Long = System.currentTimeMillis()
-)
 
 data class WirdUiState(
     val appState: AppState = AppState(),
@@ -83,11 +56,7 @@ data class WirdUiState(
     val featuredVerse: QuranVerse = ThematicVerses.pickVerse(ThematicVerses.embeddedGroups),
     val hadithCatalog: HadithCatalog = HadithCatalog(),
     val hadithLayout: String = "grid",
-    val calendarSelectedDate: String = ArabicFormatting.todayKey(),
-    val calendarVisibleMonth: YearMonth = YearMonth.now(),
     val dailyPlanDate: String = ArabicFormatting.todayKey(),
-    val privateWorship: PrivateWorshipUiState = PrivateWorshipUiState(),
-    val ai: AiUiState = AiUiState(),
     val hasNotificationPermission: Boolean = true
 )
 
@@ -95,27 +64,23 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
     val repository = WirdRepository(context)
     private val quranClient = QuranApiClient(repository)
-    private val prayerClient = PrayerTimesClient(repository)
-    private val aiClient = AiAgentClient(context, repository)
     private val haptics = HapticsHelper(context)
 
     private val _uiState = MutableStateFlow(WirdUiState())
     val uiState: StateFlow<WirdUiState> = _uiState.asStateFlow()
 
     private var knownAchievementIds: MutableSet<String>? = null
+    private var toastJob: Job? = null
+    private var userChangedVerse = false
 
     init {
         loadInitialData()
-        startBackgroundTickers()
     }
 
     private fun loadInitialData() {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { repository.loadAppState() }
             val hadiths = withContext(Dispatchers.IO) { repository.loadBundledHadiths() }
-            val agents = withContext(Dispatchers.IO) { repository.readAiAgents() }
-            val gKey = withContext(Dispatchers.IO) { repository.readAiKey("google") }
-            val oKey = withContext(Dispatchers.IO) { repository.readAiKey("openrouter") }
             val cachedVerses = withContext(Dispatchers.IO) { repository.loadCachedThematicVerses() }
             val groups = cachedVerses ?: ThematicVerses.embeddedGroups
 
@@ -133,16 +98,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     appState = syncedLoaded,
                     thematicGroups = groups,
-                    featuredVerse = featured,
+                    featuredVerse = if (userChangedVerse) it.featuredVerse else featured,
                     hadithCatalog = hadiths,
-                    hasNotificationPermission = NotificationHelper.hasNotificationPermission(context),
-                    ai = it.ai.copy(
-                        agents = agents,
-                        selectedAgentId = agents.firstOrNull()?.id.orEmpty(),
-                        selectedChatId = syncedLoaded.aiChats.firstOrNull()?.id.orEmpty(),
-                        googleConfigured = gKey.isNotBlank(),
-                        openRouterConfigured = oKey.isNotBlank()
-                    )
+                    hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)
                 )
             }
 
@@ -150,41 +108,17 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 ReminderScheduler.rescheduleAll(context)
             }
 
-            // Background fetch of full 389 thematic verses + AI model lists + Prayer times
+            // Background fetch of full thematic verses
             launch {
                 val remoteGroups = quranClient.loadThematicVerses()
                 if (remoteGroups.sumOf { g -> g.verses.size } >= 300) {
                     _uiState.update { st ->
                         st.copy(
                             thematicGroups = remoteGroups,
-                            featuredVerse = ThematicVerses.pickVerse(remoteGroups)
+                            featuredVerse = if (userChangedVerse) st.featuredVerse else ThematicVerses.pickVerse(remoteGroups)
                         )
                     }
                 }
-            }
-            if (gKey.isNotBlank()) launch { refreshAiModels("google", silent = true) }
-            if (oKey.isNotBlank()) launch { refreshAiModels("openrouter", silent = true) }
-        }
-    }
-
-    private fun startBackgroundTickers() {
-        // 1-second ticker for Night Worship timers & countdowns
-        viewModelScope.launch {
-            while (true) {
-                delay(1000L)
-                val now = System.currentTimeMillis()
-                val sessions = _uiState.value.appState.nightSessions
-                val active = sessions.firstOrNull { it.status == "active" }
-                if (active != null) {
-                    val synced = NightWorshipLogic.syncForFajr(active, Instant.ofEpochMilli(now))
-                    if (synced != active) {
-                        val updatedList = sessions.map { if (it.id == synced.id) synced else it }
-                        updateAppState { it.copy(nightSessions = updatedList) }
-                        withContext(Dispatchers.IO) { repository.saveNightSessions(updatedList) }
-                        showToast("انتهت جلسة العبادة الليلية عند الفجر المحدد.")
-                    }
-                }
-                _uiState.update { it.copy(privateWorship = it.privateWorship.copy(nowEpochMillis = now)) }
             }
         }
     }
@@ -198,8 +132,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun showToast(message: String) {
+        toastJob?.cancel()
         _uiState.update { it.copy(toastMessage = message) }
-        viewModelScope.launch {
+        toastJob = viewModelScope.launch {
             delay(2200L)
             _uiState.update { if (it.toastMessage == message) it.copy(toastMessage = null) else it }
         }
@@ -227,7 +162,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 sectionsPickerOpen = false
             )
         }
-        if (route == WirdRoute.PRIVATE_WORSHIP) refreshNightSchedules()
     }
 
     fun syncPrimaryTab(route: WirdRoute) {
@@ -237,10 +171,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateBack(): Boolean {
         val state = _uiState.value
-        if (state.privateWorship.blackoutMode) {
-            setBlackoutMode(false)
-            return true
-        }
         if (state.contextMenu != null) {
             dismissContextMenu()
             return true
@@ -279,6 +209,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateAppState(transform: (AppState) -> AppState) {
+        var badgesToSave: List<String>? = null
+        var earnedToast: String? = null
+
         _uiState.update { current ->
             val nextApp = transform(current.appState)
             val earned = AchievementEngine.generateAchievements(nextApp).filter { it.done }
@@ -288,24 +221,30 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             earned.forEach { knownAchievementIds?.add(it.id) }
             val mergedBadges = (nextApp.achievementBadges + earned.map { it.id }).distinct().sorted()
             val finalApp = if (mergedBadges != nextApp.achievementBadges) {
-                viewModelScope.launch(Dispatchers.IO) { repository.saveAchievementBadges(mergedBadges) }
+                badgesToSave = mergedBadges
                 nextApp.copy(achievementBadges = mergedBadges)
             } else nextApp
 
             if (newlyEarned.size == 1) {
-                showToast("إنجاز جديد: ${newlyEarned[0].title}")
+                earnedToast = "إنجاز جديد: ${newlyEarned[0].title}"
             } else if (newlyEarned.size > 1) {
                 val names = newlyEarned.take(2).joinToString("، ") { it.title }
                 val extra = if (newlyEarned.size > 2) " و${newlyEarned.size - 2} أخرى" else ""
-                showToast("إنجازات جديدة: $names$extra")
+                earnedToast = "إنجازات جديدة: $names$extra"
             }
             current.copy(appState = finalApp)
         }
+
+        badgesToSave?.let { badges ->
+            viewModelScope.launch(Dispatchers.IO) { repository.saveAchievementBadges(badges) }
+        }
+        earnedToast?.let { msg -> showToast(msg) }
     }
 
     // ---- Home & Quran Favorites ----
     fun nextHomeVerse() {
         vibrate("tap")
+        userChangedVerse = true
         val current = _uiState.value.featuredVerse
         val next = ThematicVerses.pickVerse(_uiState.value.thematicGroups, "${current.surah}:${current.ayah}")
         _uiState.update { it.copy(featuredVerse = next) }
@@ -404,8 +343,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteDhikrCounter(id: String) {
         val list = _uiState.value.appState.dhikrCounters.filterNot { it.id == id }
-        updateAppState { it.copy(dhikrCounters = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveDhikrCounters(list) }
+        val orphaned = _uiState.value.appState.reminders.filter { it.kind == "dhikr" && it.itemId == id }
+        orphaned.forEach { ReminderScheduler.cancelReminder(context, it.id) }
+        val remainingReminders = _uiState.value.appState.reminders.filterNot { it.kind == "dhikr" && it.itemId == id }
+        updateAppState { it.copy(dhikrCounters = list, reminders = remainingReminders) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveDhikrCounters(list)
+            if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
+        }
     }
 
     // ---- Dua ----
@@ -444,10 +389,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteDua(id: String) {
         val list = _uiState.value.appState.duaItems.filterNot { it.id == id }
         val favs = _uiState.value.appState.duaFavorites.filterNot { it == id }
-        updateAppState { it.copy(duaItems = list, duaFavorites = favs) }
+        val orphaned = _uiState.value.appState.reminders.filter { it.kind == "dua" && it.itemId == id }
+        orphaned.forEach { ReminderScheduler.cancelReminder(context, it.id) }
+        val remainingReminders = _uiState.value.appState.reminders.filterNot { it.kind == "dua" && it.itemId == id }
+        updateAppState { it.copy(duaItems = list, duaFavorites = favs, reminders = remainingReminders) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDuaItems(list)
             repository.saveDuaFavorites(favs)
+            if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
         }
     }
 
@@ -586,92 +535,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(list) }
     }
 
-    // ---- Calendar ----
-    fun selectCalendarDate(dateKey: String) {
-        _uiState.update { it.copy(calendarSelectedDate = dateKey) }
-    }
-
-    fun shiftCalendarMonth(delta: Long) {
-        _uiState.update { it.copy(calendarVisibleMonth = it.calendarVisibleMonth.plusMonths(delta)) }
-    }
-
-    fun toggleCalendarActive(dateKey: String) {
-        vibrate("tap")
-        val events = _uiState.value.appState.calendarEvents.toMutableMap()
-        val day = events[dateKey] ?: CalendarDay()
-        events[dateKey] = day.copy(active = !day.active)
-        updateAppState { it.copy(calendarEvents = events) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveCalendarEvents(events) }
-    }
-
-    fun updateCalendarNote(dateKey: String, note: String) {
-        val events = _uiState.value.appState.calendarEvents.toMutableMap()
-        val day = events[dateKey] ?: CalendarDay()
-        events[dateKey] = day.copy(note = note)
-        updateAppState { it.copy(calendarEvents = events) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveCalendarEvents(events) }
-    }
-
-    fun addOrEditAppointment(
-        dateKey: String,
-        title: String,
-        category: String,
-        time: String,
-        reason: String,
-        editId: String? = null
-    ) {
-        if (dateKey.isBlank()) {
-            showToast("اختر تاريخ الموعد")
-            return
-        }
-        if (title.isBlank() && category.isBlank() && time.isBlank() && reason.isBlank()) {
-            showToast("أضف معلومة واحدة على الأقل للموعد")
-            return
-        }
-        val events = _uiState.value.appState.calendarEvents.toMutableMap()
-        if (editId != null) {
-            events.keys.toList().forEach { k ->
-                val d = events[k] ?: return@forEach
-                val filtered = d.appointments.filterNot { it.id == editId }
-                if (filtered.size != d.appointments.size) {
-                    if (filtered.isEmpty() && !d.active && d.note.isBlank() && d.title.isBlank()) events.remove(k)
-                    else events[k] = d.copy(appointments = filtered)
-                }
-            }
-        }
-        val appt = CalendarAppointment(
-            id = editId ?: "event-${UUID.randomUUID().toString().take(8)}",
-            title = title.trim(),
-            category = category.trim(),
-            time = time.trim(),
-            reason = reason.trim()
-        )
-        val targetDay = events[dateKey] ?: CalendarDay()
-        events[dateKey] = targetDay.copy(appointments = targetDay.appointments + appt)
-        updateAppState { it.copy(calendarEvents = events) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveCalendarEvents(events) }
-    }
-
-    fun deleteAppointment(id: String) {
-        val events = _uiState.value.appState.calendarEvents.toMutableMap()
-        events.keys.toList().forEach { k ->
-            val d = events[k] ?: return@forEach
-            val filtered = d.appointments.filterNot { it.id == id }
-            if (filtered.size != d.appointments.size) {
-                if (filtered.isEmpty() && !d.active && d.note.isBlank() && d.title.isBlank()) events.remove(k)
-                else events[k] = d.copy(appointments = filtered)
-            }
-        }
-        updateAppState { it.copy(calendarEvents = events) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveCalendarEvents(events) }
-    }
-
-    fun deleteCalendarDay(dateKey: String) {
-        val events = _uiState.value.appState.calendarEvents.toMutableMap().apply { remove(dateKey) }
-        updateAppState { it.copy(calendarEvents = events) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveCalendarEvents(events) }
-    }
-
     // ---- Daily Plan ----
     fun selectDailyPlanDate(dateKey: String) {
         _uiState.update { it.copy(dailyPlanDate = dateKey) }
@@ -759,12 +622,18 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         if (intent == null) return
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) {
             val routeArg = intent.getStringExtra(NotificationHelper.EXTRA_ROUTE)
-            if (!routeArg.isNullOrBlank()) navigate(WirdRoute.fromId(routeArg))
+            if (!routeArg.isNullOrBlank()) {
+                intent.removeExtra(NotificationHelper.EXTRA_ROUTE)
+                WirdRoute.fromIdOrNull(routeArg)?.let { navigate(it) }
+            }
             return
         }
+        // Clear action immediately to avoid duplicate imports on rotation/recreation
+        val snapshot = Intent(intent)
+        intent.action = null
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                repository.ingestShareIntent(intent, context.contentResolver)
+                repository.ingestShareIntent(snapshot, context.contentResolver)
             }
             res.onSuccess { shareItem ->
                 val updated = listOf(shareItem) + _uiState.value.appState.shares
@@ -808,7 +677,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             ?: return showToast("تعذر العثور على المشاركة.")
         val destLabels = mapOf("ideas" to "مسودة الأفكار", "dua" to "الأدعية", "dhikr" to "المسبحة", "reflections" to "التأملات")
 
-        // Remove previous copy from old section if destination changed
         val prevDest = share.savedTo
         if (prevDest != destination && prevDest in destLabels) {
             removeCopyFromSection(shareId, prevDest)
@@ -958,77 +826,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         showToast("تم حفظ الحديث على هذا الجهاز.")
     }
 
-    // ---- Private Worship & Night Sessions ----
-    fun setBlackoutMode(enabled: Boolean) {
-        _uiState.update { it.copy(privateWorship = it.privateWorship.copy(blackoutMode = enabled)) }
-    }
-
-    fun updatePrayerLocation(city: String, country: String) {
-        val cleanCity = city.trim().ifBlank { "Mecca" }
-        val cleanCountry = country.trim().ifBlank { "Saudi Arabia" }
-        updatePreferences { it.copy(prayerCity = cleanCity, prayerCountry = cleanCountry) }
-        refreshNightSchedules(cleanCity, cleanCountry)
-    }
-
-    fun refreshNightSchedules(
-        overrideCity: String? = null,
-        overrideCountry: String? = null
-    ) {
-        val prefs = _uiState.value.appState.preferences
-        val city = overrideCity ?: prefs.prayerCity
-        val country = overrideCountry ?: prefs.prayerCountry
-        viewModelScope.launch {
-            _uiState.update { it.copy(privateWorship = it.privateWorship.copy(loading = true, error = "")) }
-            val result = prayerClient.fetchNightSchedules(LocalDate.now(), city = city, country = country)
-            result.onSuccess { schedules ->
-                runCatching { NightWorshipLogic.nightWindowFor(schedules) }
-                    .onSuccess { win ->
-                        _uiState.update {
-                            it.copy(privateWorship = it.privateWorship.copy(loading = false, error = "", schedules = schedules, nightWindow = win))
-                        }
-                    }
-                    .onFailure { err ->
-                        _uiState.update {
-                            it.copy(privateWorship = it.privateWorship.copy(loading = false, error = err.message ?: "تعذر حساب فترة الليل."))
-                        }
-                    }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(privateWorship = it.privateWorship.copy(loading = false, error = err.message ?: "تعذر تحميل مواقيت العشاء والفجر."))
-                }
-            }
-        }
-    }
-
-    fun startNightSession(shafPairsGoal: Int, witrRakahs: Int) {
-        val window = _uiState.value.privateWorship.nightWindow ?: return showToast("لم تصل مواقيت الليل بعد.")
-        try {
-            val session = NightWorshipLogic.createNightWorshipSession(window, shafPairsGoal, witrRakahs)
-            val sessions = (listOf(session) + _uiState.value.appState.nightSessions.filterNot { it.status == "active" }).take(365)
-            updateAppState { it.copy(nightSessions = sessions) }
-            viewModelScope.launch(Dispatchers.IO) { repository.saveNightSessions(sessions) }
-            showToast("بدأت جلسة العبادة الليلية.")
-        } catch (e: Exception) {
-            showToast(e.message ?: "تعذر بدء الجلسة الليلية.")
-        }
-    }
-
-    fun mutateActiveNightSession(transform: (NightSession) -> NightSession) {
-        val sessions = _uiState.value.appState.nightSessions
-        val active = sessions.firstOrNull { it.status == "active" } ?: return
-        val updated = transform(active)
-        if (updated == active) return
-        val next = sessions.map { if (it.id == updated.id) updated else it }
-        updateAppState { it.copy(nightSessions = next) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveNightSessions(next) }
-    }
-
-    fun updateNightActivityFields(activityId: String, transform: (NightActivity) -> NightActivity) {
-        mutateActiveNightSession { session ->
-            session.copy(activities = session.activities.map { if (it.id == activityId) transform(it) else it })
-        }
-    }
-
     // ---- Profile ----
     fun saveProfile(updated: UserProfile) {
         vibrate("success")
@@ -1083,12 +880,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 title = it.title
                 body = it.text
             }
-            "calendar" -> {
-                _uiState.value.appState.calendarEvents.values.flatMap { it.appointments }.firstOrNull { it.id == itemId }?.let {
-                    title = it.title.ifBlank { "موعد في التقويم" }
-                    body = it.reason.ifBlank { it.category.ifBlank { "تذكير من التقويم." } }
-                }
-            }
         }
         _uiState.update { it.copy(reminderDialog = ReminderDialogTarget(kind, itemId, title, body)) }
     }
@@ -1101,15 +892,22 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val triggerAt = when (mode) {
             "now" -> Instant.now()
             "custom" -> {
-                val parsed = runCatching { LocalTime.parse(customTime) }.getOrNull()
-                if (parsed != null) {
-                    var dt = LocalDateTime.of(LocalDate.now(), parsed)
-                    if (!dt.isAfter(LocalDateTime.now())) dt = dt.plusDays(1)
-                    dt.atZone(ZoneId.systemDefault()).toInstant()
-                } else Instant.now().plusSeconds(900)
+                val clean = customTime.trim()
+                val parsed = runCatching { LocalTime.parse(clean, DateTimeFormatter.ofPattern("H:mm")) }.getOrNull()
+                    ?: runCatching { LocalTime.parse(clean) }.getOrNull()
+                if (parsed == null) {
+                    showToast("أدخل الوقت بصيغة صحيحة مثل 08:30 أو 20:00.")
+                    return
+                }
+                var dt = LocalDateTime.of(LocalDate.now(), parsed)
+                if (!dt.isAfter(LocalDateTime.now())) dt = dt.plusDays(1)
+                dt.atZone(ZoneId.systemDefault()).toInstant()
             }
             else -> Instant.now().plusSeconds(minutes.coerceAtLeast(1) * 60L)
         }
+        val oldReminders = _uiState.value.appState.reminders.filter { it.kind == kind && it.itemId == itemId }
+        oldReminders.forEach { ReminderScheduler.cancelReminder(context, it.id) }
+
         val reminder = ReminderItem(
             id = "reminder-${UUID.randomUUID().toString().take(8)}",
             kind = kind,
@@ -1135,8 +933,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun disableItemReminder(kind: String, itemId: String) {
-        val target = _uiState.value.appState.reminders.firstOrNull { it.kind == kind && it.itemId == itemId }
-        if (target != null) ReminderScheduler.cancelReminder(context, target.id)
+        val target = _uiState.value.appState.reminders.filter { it.kind == kind && it.itemId == itemId }
+        target.forEach { ReminderScheduler.cancelReminder(context, it.id) }
         val updated = _uiState.value.appState.reminders.filterNot { it.kind == kind && it.itemId == itemId }
         updateAppState { it.copy(reminders = updated) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveReminders(updated) }
@@ -1155,12 +953,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Settings & Preferences ----
-    fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
+    fun updatePreferences(syncWorkers: Boolean = true, transform: (AppPreferences) -> AppPreferences) {
         val next = transform(_uiState.value.appState.preferences)
         updateAppState { it.copy(preferences = next) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.savePreferences(next)
-            ReminderScheduler.syncPeriodicCategoryWorkers(context, next.notificationSettings)
+            if (syncWorkers) {
+                ReminderScheduler.syncPeriodicCategoryWorkers(context, next.notificationSettings)
+            }
         }
     }
 
@@ -1174,347 +974,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             val tmp = order[idx]
             order[idx] = order[nextIdx]
             order[nextIdx] = tmp
-            updatePreferences { it.copy(homeSort = "manual", homeOrder = order) }
-        }
-    }
-
-    // ---- Backup & Restore ----
-    fun exportZipToUri(uri: Uri) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        repository.exportBackupZip(out)
-                    }
-                    true
-                }.getOrDefault(false)
-            }
-            showToast(if (ok) "تم تصدير النسخة الاحتياطية بنجاح." else "تعذر تصدير النسخة الاحتياطية.")
-        }
-    }
-
-    fun importBackupAuto(uri: Uri) {
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: return@withContext Result.failure(IllegalStateException("تعذر فتح الملف."))
-                repository.importBackupAuto(bytes)
-            }
-            res.onSuccess { restored ->
-                val agents = withContext(Dispatchers.IO) { repository.readAiAgents() }
-                _uiState.update {
-                    it.copy(
-                        appState = restored,
-                        ai = it.ai.copy(agents = agents)
-                    )
-                }
-                showToast("تمت استعادة النسخة الاحتياطية بنجاح.")
-            }.onFailure { err ->
-                showToast(err.message ?: "تعذر استيراد النسخة.")
-            }
-        }
-    }
-
-    // ---- AI Assistant & Agents ----
-    fun saveAiProviderKey(provider: String, key: String) {
-        if (key.isBlank()) return showToast("أدخل المفتاح أولًا.")
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { repository.saveAiKey(provider, key) }
-            _uiState.update {
-                it.copy(
-                    ai = it.ai.copy(
-                        googleConfigured = if (provider == "google") true else it.ai.googleConfigured,
-                        openRouterConfigured = if (provider == "openrouter") true else it.ai.openRouterConfigured
-                    )
-                )
-            }
-            showToast("حُفظ مفتاح $provider على هذا الجهاز.")
-            refreshAiModels(provider, silent = true)
-        }
-    }
-
-    fun deleteAiProviderKey(provider: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { repository.deleteAiKey(provider) }
-            _uiState.update {
-                it.copy(
-                    ai = it.ai.copy(
-                        googleConfigured = if (provider == "google") false else it.ai.googleConfigured,
-                        openRouterConfigured = if (provider == "openrouter") false else it.ai.openRouterConfigured
-                    )
-                )
-            }
-            showToast("حُذف مفتاح $provider.")
-        }
-    }
-
-    fun refreshAiModels(provider: String, silent: Boolean = false) {
-        viewModelScope.launch {
-            val key = withContext(Dispatchers.IO) { repository.readAiKey(provider) }
-            if (key.isBlank()) {
-                if (!silent) showToast("احفظ مفتاح $provider أولًا.")
-                return@launch
-            }
-            val res = aiClient.fetchModels(provider, key)
-            res.onSuccess { list ->
-                _uiState.update { st ->
-                    st.copy(ai = st.ai.copy(modelsByProvider = st.ai.modelsByProvider + (provider to list)))
-                }
-                if (!silent) showToast("تم تحديث النماذج · ${ArabicFormatting.number(list.size)} نموذج")
-            }.onFailure { err ->
-                if (!silent) showToast(err.message ?: "تعذر تحميل النماذج.")
-            }
-        }
-    }
-
-    fun testAiModel(provider: String, model: String) {
-        viewModelScope.launch {
-            val key = withContext(Dispatchers.IO) { repository.readAiKey(provider) }
-            val res = aiClient.testModel(provider, key, model)
-            res.onSuccess { showToast("الاتصال يعمل بنجاح · $it") }
-                .onFailure { showToast(it.message ?: "فشل اختبار النموذج.") }
-        }
-    }
-
-    fun selectAiAgent(agentId: String) {
-        _uiState.update { it.copy(ai = it.ai.copy(selectedAgentId = agentId)) }
-    }
-
-    fun updateSelectedAgentModel(model: String) {
-        val agents = _uiState.value.ai.agents
-        val targetId = _uiState.value.ai.selectedAgentId
-        val next = agents.map { if (it.id == targetId) it.copy(model = model) else it }
-        saveAgents(next, toastMsg = "تم حفظ $model للوكيل.")
-    }
-
-    fun beginEditAgent(agent: AiAgent?) {
-        val edited = agent ?: run {
-            if (_uiState.value.ai.agents.size >= WirdRepository.MAX_AI_AGENTS) {
-                showToast("وصلت إلى الحد الأقصى وهو خمسة وكلاء.")
-                return
-            }
-            AiAgent(
-                id = "agent-${UUID.randomUUID().toString().take(8)}",
-                name = "مساعد مخصص",
-                provider = "google",
-                model = WirdRepository.DEFAULT_GEMINI_MODEL,
-                goal = "ساعد المستخدم في تنظيم أذكاره وأدعيته وخطته اليومية.",
-                readResources = WirdRepository.allAgentResources,
-                writeResources = WirdRepository.allAgentResources
-            )
-        }
-        _uiState.update { it.copy(ai = it.ai.copy(editingAgent = edited)) }
-    }
-
-    fun saveAgents(next: List<AiAgent>, toastMsg: String = "تم حفظ إعدادات الوكلاء.") {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { repository.writeAiAgents(next) }
-            val updated = withContext(Dispatchers.IO) { repository.readAiAgents() }
-            _uiState.update { st ->
-                val validSelected = if (updated.any { it.id == st.ai.selectedAgentId }) st.ai.selectedAgentId else updated.firstOrNull()?.id.orEmpty()
-                st.copy(
-                    ai = st.ai.copy(agents = updated, selectedAgentId = validSelected, editingAgent = null)
-                )
-            }
-            if (toastMsg.isNotBlank()) showToast(toastMsg)
-        }
-    }
-
-    fun deleteAgent(agentId: String) {
-        val agents = _uiState.value.ai.agents
-        if (agents.size <= 1) return
-        saveAgents(agents.filterNot { it.id == agentId }, toastMsg = "تم حذف الوكيل.")
-    }
-
-    fun createNewAiChat() {
-        val chat = AiChat(
-            id = "chat-${UUID.randomUUID().toString().take(8)}",
-            createdAt = Instant.now().toString(),
-            updatedAt = Instant.now().toString()
-        )
-        val next = (listOf(chat) + _uiState.value.appState.aiChats).take(50)
-        updateAppState { it.copy(aiChats = next) }
-        _uiState.update { it.copy(ai = it.ai.copy(selectedChatId = chat.id, draftAttachments = emptyList())) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveAiChats(next) }
-    }
-
-    fun selectAiChat(chatId: String) {
-        _uiState.update { it.copy(ai = it.ai.copy(selectedChatId = chatId, draftAttachments = emptyList())) }
-    }
-
-    fun deleteAiChat(chatId: String) {
-        val next = _uiState.value.appState.aiChats.filterNot { it.id == chatId }
-        updateAppState { it.copy(aiChats = next) }
-        _uiState.update { st ->
-            val nextSel = if (st.ai.selectedChatId == chatId) next.firstOrNull()?.id.orEmpty() else st.ai.selectedChatId
-            st.copy(ai = st.ai.copy(selectedChatId = nextSel))
-        }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveAiChats(next) }
-    }
-
-    fun updateAiDraftText(text: String) {
-        _uiState.update { it.copy(ai = it.ai.copy(draftMessageText = text)) }
-    }
-
-    fun addAiDraftUris(uris: List<Uri>) {
-        val combined = _uiState.value.ai.draftAttachments.toMutableList()
-        for (uri in uris) {
-            if (combined.size >= 4) {
-                showToast("يمكن إرفاق أربعة ملفات كحد أقصى.")
-                break
-            }
-            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-            var name = "ملف مرفق"
-            var size = 0L
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) {
-                    val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val si = c.getColumnIndex(OpenableColumns.SIZE)
-                    if (ni >= 0) name = c.getString(ni) ?: name
-                    if (si >= 0) size = c.getLong(si)
-                }
-            }
-            combined.add(uri to AiAttachment(name = name, type = mime, size = size))
-        }
-        _uiState.update { it.copy(ai = it.ai.copy(draftAttachments = combined)) }
-    }
-
-    fun removeAiDraftAt(index: Int) {
-        val list = _uiState.value.ai.draftAttachments.toMutableList()
-        if (index in list.indices) list.removeAt(index)
-        _uiState.update { it.copy(ai = it.ai.copy(draftAttachments = list)) }
-    }
-
-    fun editUserAiMessage(chatId: String, messageId: String) {
-        val chat = _uiState.value.appState.aiChats.firstOrNull { it.id == chatId } ?: return
-        val idx = chat.messages.indexOfFirst { it.id == messageId }
-        if (idx < 0) return
-        val msg = chat.messages[idx]
-        val updatedChats = _uiState.value.appState.aiChats.map {
-            if (it.id == chatId) it.copy(messages = it.messages.take(idx), updatedAt = Instant.now().toString()) else it
-        }
-        updateAppState { it.copy(aiChats = updatedChats) }
-        _uiState.update { it.copy(ai = it.ai.copy(selectedChatId = chatId, draftMessageText = msg.text)) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveAiChats(updatedChats) }
-    }
-
-    fun retryAiMessage(chatId: String, retryMessageId: String) {
-        editUserAiMessage(chatId, retryMessageId)
-        sendAiMessage()
-    }
-
-    fun sendAiMessage(overrideText: String? = null) {
-        if (_uiState.value.ai.isSending) return
-        val text = (overrideText ?: _uiState.value.ai.draftMessageText).trim()
-        val attachments = _uiState.value.ai.draftAttachments
-        if (text.isBlank() && attachments.isEmpty()) return
-
-        val agent = _uiState.value.ai.agents.firstOrNull { it.id == _uiState.value.ai.selectedAgentId }
-            ?: _uiState.value.ai.agents.firstOrNull()
-            ?: return showToast("لا يوجد وكيل متاح.")
-
-        var chatId = _uiState.value.ai.selectedChatId
-        var chats = _uiState.value.appState.aiChats
-        if (chats.none { it.id == chatId }) {
-            val fresh = AiChat(id = "chat-${UUID.randomUUID().toString().take(8)}", createdAt = Instant.now().toString())
-            chatId = fresh.id
-            chats = listOf(fresh) + chats
-        }
-
-        val userMsg = AiMessage(
-            id = "msg-${UUID.randomUUID().toString().take(8)}",
-            role = "user",
-            text = text,
-            attachments = attachments.map { it.second },
-            createdAt = Instant.now().toString()
-        )
-        chats = chats.map { c ->
-            if (c.id != chatId) c
-            else c.copy(
-                title = c.title.ifBlank { text.take(44).ifBlank { attachments.firstOrNull()?.second?.name ?: "محادثة جديدة" } },
-                messages = c.messages + userMsg,
-                updatedAt = userMsg.createdAt
-            )
-        }
-        updateAppState { it.copy(aiChats = chats) }
-        _uiState.update {
-            it.copy(ai = it.ai.copy(selectedChatId = chatId, draftMessageText = "", draftAttachments = emptyList(), isSending = true, thinkingElapsedSeconds = 0))
-        }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveAiChats(chats) }
-
-        val ticker = viewModelScope.launch {
-            while (_uiState.value.ai.isSending) {
-                delay(1000L)
-                _uiState.update { it.copy(ai = it.ai.copy(thinkingElapsedSeconds = it.ai.thinkingElapsedSeconds + 1)) }
-            }
-        }
-
-        val history = chats.first { it.id == chatId }.messages
-        viewModelScope.launch {
-            val res = aiClient.runAgentChat(agent, history, attachments)
-            ticker.cancel()
-            val assistantMsg = res.fold(
-                onSuccess = { reply ->
-                    AiMessage(
-                        id = "msg-${UUID.randomUUID().toString().take(8)}",
-                        role = "assistant",
-                        text = reply.text,
-                        agentName = reply.agentName,
-                        activity = reply.activity,
-                        pendingActions = reply.pendingActions,
-                        createdAt = Instant.now().toString()
-                    )
-                },
-                onFailure = { err ->
-                    AiMessage(
-                        id = "msg-${UUID.randomUUID().toString().take(8)}",
-                        role = "assistant",
-                        text = "تعذر إكمال الطلب: ${err.message}",
-                        retryMessageId = if (attachments.isEmpty()) userMsg.id else "",
-                        isError = true,
-                        createdAt = Instant.now().toString()
-                    )
-                }
-            )
-            val updatedChats = _uiState.value.appState.aiChats.map { c ->
-                if (c.id == chatId) c.copy(messages = c.messages + assistantMsg, updatedAt = assistantMsg.createdAt) else c
-            }
-            updateAppState { it.copy(aiChats = updatedChats) }
-            _uiState.update { it.copy(ai = it.ai.copy(isSending = false)) }
-            withContext(Dispatchers.IO) { repository.saveAiChats(updatedChats) }
-        }
-    }
-
-    fun resolveAiPendingAction(chatId: String, actionId: String, approve: Boolean) {
-        val chats = _uiState.value.appState.aiChats
-        val targetAction = chats.firstOrNull { it.id == chatId }?.messages
-            ?.flatMap { it.pendingActions }
-            ?.firstOrNull { it.id == actionId }
-            ?: return
-
-        viewModelScope.launch {
-            if (approve) {
-                val applied = withContext(Dispatchers.IO) {
-                    repository.applyResourceJsonUpdate(targetAction.resource, targetAction.proposedJson)
-                }
-                if (!applied) {
-                    showToast("تعذر تطبيق التغيير على ${targetAction.resource}")
-                    return@launch
-                }
-                val reloaded = withContext(Dispatchers.IO) { repository.loadAppState() }
-                updateAppState { reloaded.copy(aiChats = _uiState.value.appState.aiChats) }
-            }
-            val nextChats = _uiState.value.appState.aiChats.map { c ->
-                if (c.id != chatId) c
-                else c.copy(messages = c.messages.map { m ->
-                    m.copy(pendingActions = m.pendingActions.map { a ->
-                        if (a.id == actionId) a.copy(status = if (approve) "applied" else "cancelled") else a
-                    })
-                })
-            }
-            updateAppState { it.copy(aiChats = nextChats) }
-            withContext(Dispatchers.IO) { repository.saveAiChats(nextChats) }
-            showToast(if (approve) "تم تطبيق التغيير." else "تم إلغاء التغيير المقترح.")
+            updatePreferences(syncWorkers = false) { it.copy(homeSort = "manual", homeOrder = order) }
         }
     }
 }

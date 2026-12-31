@@ -6,7 +6,6 @@ import com.wird.ibadah.data.WirdRepository
 import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.domain.DuaTrackingLogic
-import com.wird.ibadah.domain.NightWorshipLogic
 import com.wird.ibadah.domain.ThematicVerses
 import com.wird.ibadah.model.AppState
 import com.wird.ibadah.model.ChallengeItem
@@ -15,8 +14,6 @@ import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
 import com.wird.ibadah.model.IdeaNote
-import com.wird.ibadah.model.NightWindow
-import com.wird.ibadah.model.PrayerSchedule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,8 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +28,7 @@ import java.time.Instant
 class WirdLogicTests {
 
     @Test
-    fun achievementEngineComputesAllTwentyFiveAndUnlocksProgress() {
+    fun achievementEngineComputesAllTwentyTwoAndUnlocksProgress() {
         val state = AppState(
             dhikrCounters = listOf(DhikrCounter(id = "c1", name = "سبحان الله", goal = 33, count = 33, total = 120, activityDates = listOf("2026-01-01", "2026-01-02", "2026-01-03"))),
             challenges = listOf(ChallengeItem(id = "ch1", title = "قيام", dates = listOf("2026-01-01"))),
@@ -48,7 +43,7 @@ class WirdLogicTests {
             )
         )
         val badges = AchievementEngine.generateAchievements(state)
-        assertEquals(25, badges.size)
+        assertEquals(22, badges.size)
         assertTrue(badges.first { it.id == "first" }.done)
         assertTrue(badges.first { it.id == "hundred" }.done)
         assertFalse(badges.first { it.id == "thousand" }.done)
@@ -70,37 +65,6 @@ class WirdLogicTests {
     }
 
     @Test
-    fun nightWorshipLogicOpensAfterIshaAndEndsAtFajr() {
-        val schedules = mapOf(
-            "2026-04-09" to PrayerSchedule("2026-04-09", "20:00", "05:00"),
-            "2026-04-10" to PrayerSchedule("2026-04-10", "20:05", "04:58"),
-            "2026-04-11" to PrayerSchedule("2026-04-11", "20:06", "04:57")
-        )
-        val openWindow = NightWindow(
-            nightDate = "2026-04-10",
-            startAt = "2026-04-10T18:00:00Z",
-            fajrAt = "2026-04-11T04:00:00Z",
-            status = "open"
-        )
-        val session = NightWorshipLogic.createNightWorshipSession(
-            window = openWindow,
-            shafPairsGoal = 4,
-            witrRakahs = 3,
-            now = Instant.parse("2026-04-10T22:00:00Z")
-        )
-        assertEquals("active", session.status)
-        val qiyamId = session.activities.first { it.type == "qiyam" }.id
-        val withShaf = NightWorshipLogic.recordShafPair(session, qiyamId)
-        val withWitr = NightWorshipLogic.recordWitr(withShaf, qiyamId)
-        assertTrue(withWitr.activities.first { it.id == qiyamId }.witrDone)
-
-        val closed = NightWorshipLogic.syncForFajr(withWitr, Instant.parse("2026-04-11T04:05:00Z"))
-        assertEquals("ended", closed.status)
-        assertEquals("fajr", closed.endReason)
-        assertEquals(3, schedules.size)
-    }
-
-    @Test
     fun duaTrackingAndThematicVersesWorkProperly() {
         val dua = DuaTrackingLogic.setDuaImportance(
             DuaItem(id = "d1", title = "دعاء", text = "ربنا آتنا"),
@@ -117,7 +81,7 @@ class WirdLogicTests {
     }
 
     @Test
-    fun robolectricLoadsResourcesHadithsAndRoundTripsBackup() {
+    fun robolectricLoadsResourcesHadithsAndPersistsState() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("وِرد", context.getString(R.string.app_name))
 
@@ -131,18 +95,7 @@ class WirdLogicTests {
         val state = repo.loadAppState()
         assertEquals(1, state.duaItems.size)
         assertEquals(1, state.dhikrCounters.size)
-
-        val out = ByteArrayOutputStream()
-        repo.exportBackupJson(out)
-        val restored = repo.importBackupAuto(out.toByteArray())
-        assertTrue(restored.isSuccess)
-        assertEquals("دعاء السكينة", restored.getOrThrow().duaItems.first().title)
-        assertEquals(7, restored.getOrThrow().dhikrCounters.first().count)
-
-        val zipOut = ByteArrayOutputStream()
-        repo.exportBackupZip(zipOut)
-        val restoredZip = repo.importBackupAuto(zipOut.toByteArray())
-        assertTrue(restoredZip.isSuccess)
-        assertEquals("دعاء السكينة", restoredZip.getOrThrow().duaItems.first().title)
+        assertEquals("دعاء السكينة", state.duaItems.first().title)
+        assertEquals(7, state.dhikrCounters.first().count)
     }
 }

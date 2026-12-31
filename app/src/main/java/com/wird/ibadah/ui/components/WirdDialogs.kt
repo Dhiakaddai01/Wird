@@ -2,6 +2,7 @@ package com.wird.ibadah.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,7 +58,6 @@ import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DailyPlanLogic
-import com.wird.ibadah.model.CalendarAppointment
 import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
@@ -86,6 +87,7 @@ fun AllSectionsPickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -147,20 +149,25 @@ fun AllSectionsPickerDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            androidx.compose.foundation.layout.Box(
-                                modifier = Modifier.size(34.dp),
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (active) colors.accentDeep else colors.accentSoft.copy(alpha = 0.9f)
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (active) colors.gold.copy(alpha = 0.72f) else colors.accent.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                IslamicStarMedallion(
-                                    size = 34.dp,
-                                    color = if (active) colors.gold.copy(alpha = 0.35f) else colors.accentSoft.copy(alpha = 0.65f),
-                                    filled = true
-                                )
                                 Icon(
-                                    imageVector = glyphIcon(route.glyph),
+                                    imageVector = glyphIcon(route.glyph, filled = active),
                                     contentDescription = route.label,
-                                    tint = if (active) colors.gold else (if (colors.isDark) colors.accent else colors.accentDeep),
-                                    modifier = Modifier.size(18.dp)
+                                    tint = if (active) Color(0xFFF6FBFA) else (if (colors.isDark) colors.accent else colors.accentDeep),
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Text(
@@ -193,6 +200,7 @@ fun WirdReminderDialog(
     var mode by remember { mutableStateOf("minutes") }
     var minutes by remember { mutableStateOf(15) }
     var customTime by remember { mutableStateOf("20:00") }
+    var timeError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -252,10 +260,16 @@ fun WirdReminderDialog(
                 if (mode == "custom") {
                     WirdTextField(
                         value = customTime,
-                        onValueChange = { customTime = it },
+                        onValueChange = {
+                            customTime = it
+                            timeError = null
+                        },
                         label = "الساعة (مثال 20:30)",
                         placeholder = "HH:mm"
                     )
+                }
+                timeError?.let { err ->
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = colors.danger)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -263,7 +277,18 @@ fun WirdReminderDialog(
                 ) {
                     WirdAccentButton(
                         text = if (mode == "now") "إرسال الآن" else "حفظ التذكير",
-                        onClick = { onSave(title, body, mode, minutes, customTime) },
+                        onClick = {
+                            if (mode == "custom") {
+                                val parts = customTime.trim().split(":")
+                                val h = parts.getOrNull(0)?.toIntOrNull()
+                                val m = parts.getOrNull(1)?.toIntOrNull()
+                                if (parts.size != 2 || h == null || m == null || h !in 0..23 || m !in 0..59) {
+                                    timeError = "أدخل الوقت بصيغة صحيحة مثل 08:30 أو 20:00"
+                                    return@WirdAccentButton
+                                }
+                            }
+                            onSave(title, body, mode, minutes, customTime.trim())
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("save_reminder_button")
@@ -292,7 +317,6 @@ fun WirdContextMenuSheet(
     onEditChallenge: (ChallengeItem) -> Unit,
     onEditReflection: (ReflectionItem) -> Unit,
     onEditDailyTask: (DailyTask) -> Unit,
-    onEditAppointment: (String, CalendarAppointment) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
@@ -307,6 +331,7 @@ fun WirdContextMenuSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -438,43 +463,6 @@ fun WirdContextMenuSheet(
                         }
                     }
                 }
-                "calendar" -> {
-                    val dateKey = target.itemId
-                    Text(ArabicFormatting.formatLocalDateArabic(dateKey), style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                    ContextActionRow("تبديل يوم نشاط", "calendar-check") {
-                        onDismiss()
-                        viewModel.toggleCalendarActive(dateKey)
-                    }
-                    ContextActionRow("فتح هذا اليوم", "calendar-days") {
-                        onDismiss()
-                        viewModel.selectCalendarDate(dateKey)
-                    }
-                    ContextActionRow("حذف بيانات اليوم", "trash-2", danger = true) {
-                        onDismiss()
-                        viewModel.deleteCalendarDay(dateKey)
-                    }
-                }
-                "calendar-event" -> {
-                    val entry = state.appState.calendarEvents.entries.firstOrNull { e ->
-                        e.value.appointments.any { it.id == target.itemId }
-                    }
-                    val appt = entry?.value?.appointments?.firstOrNull { it.id == target.itemId }
-                    if (entry != null && appt != null) {
-                        Text(appt.title.ifBlank { "موعد" }, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow("إضافة تذكير", "bell") {
-                            onDismiss()
-                            viewModel.openReminderDialog("calendar", appt.id)
-                        }
-                        ContextActionRow("تعديل الموعد", "pencil") {
-                            onDismiss()
-                            onEditAppointment(entry.key, appt)
-                        }
-                        ContextActionRow("حذف الموعد", "trash-2", danger = true) {
-                            onDismiss()
-                            viewModel.deleteAppointment(appt.id)
-                        }
-                    }
-                }
                 "badge" -> {
                     val badge = AchievementEngine.generateAchievements(state.appState).firstOrNull { it.id == target.itemId }
                     if (badge != null) {
@@ -551,6 +539,7 @@ fun DhikrEditDialog(
     val colors = LocalWirdColors.current
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var goalText by remember(initial) { mutableStateOf((initial?.goal ?: 33).toString()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -564,14 +553,38 @@ fun DhikrEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(if (initial == null) "إضافة ذكر جديد" else "تعديل الذكر", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = name, onValueChange = { name = it }, label = "نص الذكر", testTag = "dhikr_name_input")
-                WirdTextField(value = goalText, onValueChange = { goalText = it.filter(Char::isDigit) }, label = "الهدف اليومي", testTag = "dhikr_goal_input")
+                WirdTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        errorMsg = null
+                    },
+                    label = "نص الذكر",
+                    testTag = "dhikr_name_input"
+                )
+                WirdTextField(
+                    value = goalText,
+                    onValueChange = {
+                        goalText = it.filter(Char::isDigit)
+                        errorMsg = null
+                    },
+                    label = "الهدف اليومي",
+                    testTag = "dhikr_goal_input"
+                )
+                errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ",
                         onClick = {
-                            onSave(name, goalText.toIntOrNull() ?: 33)
-                            onDismiss()
+                            val parsedGoal = goalText.toIntOrNull() ?: 0
+                            when {
+                                name.isBlank() -> errorMsg = "أدخل نص الذكر أولاً"
+                                parsedGoal < 1 -> errorMsg = "أدخل هدفاً يومياً أكبر من صفر"
+                                else -> {
+                                    onSave(name.trim(), parsedGoal)
+                                    onDismiss()
+                                }
+                            }
                         },
                         modifier = Modifier.weight(1f).testTag("dhikr_save_button")
                     )
@@ -593,6 +606,7 @@ fun DuaEditDialog(
     var category by remember(initial) { mutableStateOf(initial?.category ?: "أدعية نبوية") }
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     var source by remember(initial) { mutableStateOf(initial?.source ?: "مصدر خاص") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -608,16 +622,21 @@ fun DuaEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(if (initial == null) "إضافة دعاء" else "تعديل الدعاء", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = title, onValueChange = { title = it }, label = "عنوان الدعاء", testTag = "dua_title_input")
-                WirdTextField(value = category, onValueChange = { category = it }, label = "التصنيف", testTag = "dua_category_input")
-                WirdTextField(value = text, onValueChange = { text = it }, label = "نص الدعاء", singleLine = false, minLines = 3, testTag = "dua_text_input")
-                WirdTextField(value = source, onValueChange = { source = it }, label = "المصدر", testTag = "dua_source_input")
+                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان الدعاء", testTag = "dua_title_input")
+                WirdTextField(value = category, onValueChange = { category = it; errorMsg = null }, label = "التصنيف", testTag = "dua_category_input")
+                WirdTextField(value = text, onValueChange = { text = it; errorMsg = null }, label = "نص الدعاء", singleLine = false, minLines = 3, testTag = "dua_text_input")
+                WirdTextField(value = source, onValueChange = { source = it; errorMsg = null }, label = "المصدر", testTag = "dua_source_input")
+                errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ",
                         onClick = {
-                            onSave(title, category, text, source)
-                            onDismiss()
+                            if (title.isBlank() || category.isBlank() || text.isBlank() || source.isBlank()) {
+                                errorMsg = "يرجى إكمال جميع حقول الدعاء"
+                            } else {
+                                onSave(title.trim(), category.trim(), text.trim(), source.trim())
+                                onDismiss()
+                            }
                         },
                         modifier = Modifier.weight(1f).testTag("dua_save_button")
                     )
@@ -637,6 +656,7 @@ fun ChallengeEditDialog(
     val colors = LocalWirdColors.current
     var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
     var duration by remember(initial) { mutableStateOf((initial?.duration ?: 30).toString()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -650,14 +670,22 @@ fun ChallengeEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(if (initial == null) "إضافة تحدٍ جديد" else "تعديل التحدي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = title, onValueChange = { title = it }, label = "عنوان التحدي", testTag = "challenge_title_input")
-                WirdTextField(value = duration, onValueChange = { duration = it.filter(Char::isDigit) }, label = "المدة بالأيام", testTag = "challenge_duration_input")
+                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان التحدي", testTag = "challenge_title_input")
+                WirdTextField(value = duration, onValueChange = { duration = it.filter(Char::isDigit); errorMsg = null }, label = "المدة بالأيام", testTag = "challenge_duration_input")
+                errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ",
                         onClick = {
-                            onSave(title, duration.toIntOrNull() ?: 30)
-                            onDismiss()
+                            val parsedDuration = duration.toIntOrNull() ?: 0
+                            when {
+                                title.isBlank() -> errorMsg = "أدخل عنوان التحدي أولاً"
+                                parsedDuration < 1 -> errorMsg = "أدخل مدة صحيحة بالأيام"
+                                else -> {
+                                    onSave(title.trim(), parsedDuration)
+                                    onDismiss()
+                                }
+                            }
                         },
                         modifier = Modifier.weight(1f).testTag("challenge_save_button")
                     )
@@ -678,6 +706,7 @@ fun ReflectionEditDialog(
     var verse by remember(initial) { mutableStateOf(initial?.verse.orEmpty()) }
     var reference by remember(initial) { mutableStateOf(initial?.reference.orEmpty()) }
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -693,15 +722,22 @@ fun ReflectionEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(if (initial == null) "تأمل جديد" else "تعديل التأمل", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = verse, onValueChange = { verse = it }, label = "الآية أو المقطع", singleLine = false, minLines = 2, testTag = "reflection_verse_input")
-                WirdTextField(value = reference, onValueChange = { reference = it }, label = "السورة والمرجع", testTag = "reflection_ref_input")
-                WirdTextField(value = text, onValueChange = { text = it }, label = "تأملك الشخصي", singleLine = false, minLines = 3, testTag = "reflection_note_input")
+                WirdTextField(value = verse, onValueChange = { verse = it; errorMsg = null }, label = "الآية أو المقطع", singleLine = false, minLines = 2, testTag = "reflection_verse_input")
+                WirdTextField(value = reference, onValueChange = { reference = it; errorMsg = null }, label = "السورة والمرجع", testTag = "reflection_ref_input")
+                WirdTextField(value = text, onValueChange = { text = it; errorMsg = null }, label = "تأملك الشخصي", singleLine = false, minLines = 3, testTag = "reflection_note_input")
+                errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ",
                         onClick = {
-                            onSave(verse, reference, text)
-                            onDismiss()
+                            when {
+                                verse.isBlank() -> errorMsg = "أدخل نص الآية أو المقطع"
+                                reference.isBlank() -> errorMsg = "أدخل السورة والمرجع"
+                                else -> {
+                                    onSave(verse.trim(), reference.trim(), text.trim())
+                                    onDismiss()
+                                }
+                            }
                         },
                         modifier = Modifier.weight(1f).testTag("reflection_save_button")
                     )
@@ -729,6 +765,7 @@ fun DailyTaskEditDialog(
     var weekdays by remember(initial) { mutableStateOf(initial?.weekdays ?: listOf(0, 1, 2, 3, 4, 5, 6)) }
     var optional by remember(initial) { mutableStateOf(initial?.optional ?: false) }
     var details by remember(initial) { mutableStateOf(initial?.details.orEmpty()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -744,7 +781,13 @@ fun DailyTaskEditDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(if (initial == null) "مهمة يومية جديدة" else "تعديل المهمة", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = title, onValueChange = { title = it }, label = "عنوان المهمة", testTag = "daily_task_title_input")
+                WirdTextField(
+                    value = title,
+                    onValueChange = { title = it; errorMsg = null },
+                    label = "عنوان المهمة",
+                    testTag = "daily_task_title_input"
+                )
+                errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Text("الفترة", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     DailyPlanLogic.dailyPeriods.forEach { p ->
@@ -796,7 +839,9 @@ fun DailyTaskEditDialog(
                     WirdAccentButton(
                         text = "حفظ المهمة",
                         onClick = {
-                            if (title.isNotBlank()) {
+                            if (title.isBlank()) {
+                                errorMsg = "أدخل عنوان المهمة أولاً"
+                            } else {
                                 onSave(
                                     DailyTask(
                                         id = initial?.id ?: "task-${UUID.randomUUID().toString().take(8)}",
@@ -818,55 +863,6 @@ fun DailyTaskEditDialog(
                             }
                         },
                         modifier = Modifier.weight(1f).testTag("daily_task_save_button")
-                    )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AppointmentEditDialog(
-    initialDate: String,
-    initial: CalendarAppointment?,
-    onSave: (dateKey: String, title: String, category: String, time: String, reason: String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = LocalWirdColors.current
-    var dateKey by remember(initialDate, initial) { mutableStateOf(initialDate) }
-    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
-    var category by remember(initial) { mutableStateOf(initial?.category.orEmpty()) }
-    var time by remember(initial) { mutableStateOf(initial?.time.orEmpty()) }
-    var reason by remember(initial) { mutableStateOf(initial?.reason.orEmpty()) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.dialogBg,
-            border = BorderStroke(1.dp, colors.line)
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(if (initial == null) "موعد جديد" else "تعديل الموعد", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = dateKey, onValueChange = { dateKey = it }, label = "التاريخ (YYYY-MM-DD)")
-                WirdTextField(value = title, onValueChange = { title = it }, label = "اسم الموعد", testTag = "calendar_appt_title_input")
-                WirdTextField(value = category, onValueChange = { category = it }, label = "التصنيف")
-                WirdTextField(value = time, onValueChange = { time = it }, label = "الوقت (مثال 18:30)")
-                WirdTextField(value = reason, onValueChange = { reason = it }, label = "السبب أو التفاصيل", singleLine = false, minLines = 2)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    WirdAccentButton(
-                        text = "حفظ",
-                        onClick = {
-                            onSave(dateKey.trim(), title, category, time, reason)
-                            onDismiss()
-                        },
-                        modifier = Modifier.weight(1f).testTag("calendar_appt_save_button")
                     )
                     WirdSoftButton(text = "إلغاء", onClick = onDismiss)
                 }

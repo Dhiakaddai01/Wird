@@ -6,11 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.wird.ibadah.domain.ThematicVerses
-import com.wird.ibadah.model.AiAgent
-import com.wird.ibadah.model.AiChat
 import com.wird.ibadah.model.AppPreferences
 import com.wird.ibadah.model.AppState
-import com.wird.ibadah.model.CalendarDay
 import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.model.DailyPlan
 import com.wird.ibadah.model.DhikrCounter
@@ -19,8 +16,6 @@ import com.wird.ibadah.model.DuaReading
 import com.wird.ibadah.model.HadithCatalog
 import com.wird.ibadah.model.HadithItem
 import com.wird.ibadah.model.IdeaNote
-import com.wird.ibadah.model.NightSession
-import com.wird.ibadah.model.PrayerSchedule
 import com.wird.ibadah.model.QuranFavorite
 import com.wird.ibadah.model.ReflectionItem
 import com.wird.ibadah.model.ReminderItem
@@ -28,25 +23,15 @@ import com.wird.ibadah.model.ShareItem
 import com.wird.ibadah.model.SharedAttachment
 import com.wird.ibadah.model.ThematicVerseGroup
 import com.wird.ibadah.model.UserProfile
+import com.wird.ibadah.model.WirdRoute
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
 import java.time.Instant
-import java.util.Base64
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 
 class WirdRepository(private val context: Context) {
 
@@ -60,45 +45,23 @@ class WirdRepository(private val context: Context) {
     private val lock = Any()
     private val dataDir = File(context.filesDir, "database")
     private val sharedMediaDir = File(dataDir, "shared-media")
-    private val privateWorshipDir = File(dataDir, "private-worship")
-    private val aiDir = File(dataDir, "ai")
     private val settingsDir = File(dataDir, "settings")
 
     companion object {
         const val MAX_SHARED_FILES = 4
         const val MAX_SHARED_FILE_BYTES = 8L * 1024L * 1024L
-        const val MAX_AI_AGENTS = 5
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-
-        val allAgentResources = listOf(
-            "dhikr/counters",
-            "dhikr/archivedTotal",
-            "dhikr/dailyTotals",
-            "dua/items",
-            "dua/favorites",
-            "dua/readings",
-            "challenges/active",
-            "notifications/reminders",
-            "quran/favorites",
-            "reflections/reflections",
-            "achievements/badges",
-            "hadiths/custom",
-            "calendar/events",
-            "ideas/notes",
-            "shares/items",
-            "daily-plan/plan",
-            "private-worship/night-sessions",
-            "profile/user_stats",
-            "settings/preferences"
-        )
     }
 
     init {
         dataDir.mkdirs()
         sharedMediaDir.mkdirs()
-        privateWorshipDir.mkdirs()
-        aiDir.mkdirs()
         settingsDir.mkdirs()
+        // Clean up any leftover data directories from removed sections
+        runCatching { File(dataDir, "ai").deleteRecursively() }
+        runCatching { File(dataDir, "private-worship").deleteRecursively() }
+        runCatching { File(dataDir, "calendar").deleteRecursively() }
+        runCatching { File(settingsDir, "google-key.json").delete() }
+        runCatching { File(settingsDir, "openrouter-key.json").delete() }
     }
 
     private fun <T> readJsonFile(relPath: String, serializer: KSerializer<T>, default: T): T = synchronized(lock) {
@@ -124,7 +87,29 @@ class WirdRepository(private val context: Context) {
         }
     }
 
+    private fun sanitizePreferences(raw: AppPreferences): AppPreferences {
+        val validIds = WirdRoute.entries
+            .filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS }
+            .map { it.id }
+            .toSet()
+        val cleanSections = raw.homeSections.filter { it in validIds }.distinct()
+        val cleanOrder = raw.homeOrder.filter { it in validIds }.distinct()
+        val cleanCategories = raw.notificationSettings.categories.filterKeys { it == "dhikr" || it == "dua" }
+        val finalCategories = if (cleanCategories.isEmpty()) {
+            com.wird.ibadah.model.NotificationSettings.defaultCategories()
+        } else {
+            cleanCategories
+        }
+        return raw.copy(
+            homeSections = if (cleanSections.isEmpty()) AppPreferences().homeSections else cleanSections,
+            homeOrder = cleanOrder,
+            notificationSettings = raw.notificationSettings.copy(categories = finalCategories)
+        )
+    }
+
     fun loadAppState(): AppState = synchronized(lock) {
+        val rawPrefs = readJsonFile("settings/preferences", AppPreferences.serializer(), AppPreferences())
+        val rawReminders = readJsonFile("notifications/reminders", ListSerializer(ReminderItem.serializer()), emptyList())
         AppState(
             dhikrCounters = readJsonFile("dhikr/counters", ListSerializer(DhikrCounter.serializer()), emptyList()),
             dhikrArchivedTotal = readJsonFile("dhikr/archivedTotal", Int.serializer(), 0),
@@ -136,16 +121,13 @@ class WirdRepository(private val context: Context) {
             reflections = readJsonFile("reflections/reflections", ListSerializer(ReflectionItem.serializer()), emptyList()),
             achievementBadges = readJsonFile("achievements/badges", ListSerializer(String.serializer()), emptyList()),
             hadithsCustom = readJsonFile("hadiths/custom", ListSerializer(HadithItem.serializer()), emptyList()),
-            calendarEvents = readJsonFile("calendar/events", MapSerializer(String.serializer(), CalendarDay.serializer()), emptyMap()),
             ideaNotes = readJsonFile("ideas/notes", ListSerializer(IdeaNote.serializer()), emptyList()),
             shares = readJsonFile("shares/items", ListSerializer(ShareItem.serializer()), emptyList()),
             quranFavorites = readJsonFile("quran/favorites", ListSerializer(QuranFavorite.serializer()), emptyList()),
             dailyPlan = readJsonFile("daily-plan/plan", DailyPlan.serializer(), DailyPlan()),
-            nightSessions = readJsonFile("private-worship/night-sessions", ListSerializer(NightSession.serializer()), emptyList()),
             profile = readJsonFile("profile/user_stats", UserProfile.serializer(), UserProfile()),
-            aiChats = readJsonFile("ai/chats", ListSerializer(AiChat.serializer()), emptyList()),
-            reminders = readJsonFile("notifications/reminders", ListSerializer(ReminderItem.serializer()), emptyList()),
-            preferences = readJsonFile("settings/preferences", AppPreferences.serializer(), AppPreferences())
+            reminders = rawReminders.filter { it.kind != "calendar" && it.section != "calendar" },
+            preferences = sanitizePreferences(rawPrefs)
         )
     }
 
@@ -179,9 +161,6 @@ class WirdRepository(private val context: Context) {
     fun saveHadithsCustom(list: List<HadithItem>) =
         writeJsonFile("hadiths/custom", ListSerializer(HadithItem.serializer()), list)
 
-    fun saveCalendarEvents(map: Map<String, CalendarDay>) =
-        writeJsonFile("calendar/events", MapSerializer(String.serializer(), CalendarDay.serializer()), map)
-
     fun saveIdeaNotes(list: List<IdeaNote>) =
         writeJsonFile("ideas/notes", ListSerializer(IdeaNote.serializer()), list)
 
@@ -194,20 +173,14 @@ class WirdRepository(private val context: Context) {
     fun saveDailyPlan(plan: DailyPlan) =
         writeJsonFile("daily-plan/plan", DailyPlan.serializer(), plan)
 
-    fun saveNightSessions(list: List<NightSession>) =
-        writeJsonFile("private-worship/night-sessions", ListSerializer(NightSession.serializer()), list)
-
     fun saveProfile(profile: UserProfile) =
         writeJsonFile("profile/user_stats", UserProfile.serializer(), profile)
-
-    fun saveAiChats(chats: List<AiChat>) =
-        writeJsonFile("ai/chats", ListSerializer(AiChat.serializer()), chats)
 
     fun saveReminders(reminders: List<ReminderItem>) =
         writeJsonFile("notifications/reminders", ListSerializer(ReminderItem.serializer()), reminders)
 
     fun savePreferences(preferences: AppPreferences) =
-        writeJsonFile("settings/preferences", AppPreferences.serializer(), preferences)
+        writeJsonFile("settings/preferences", AppPreferences.serializer(), sanitizePreferences(preferences))
 
     // ---- Bundled Hadiths ----
     fun loadBundledHadiths(): HadithCatalog {
@@ -235,113 +208,6 @@ class WirdRepository(private val context: Context) {
         val file = File(dataDir, "quran/thematic-cache.json")
         file.parentFile?.mkdirs()
         file.writeText(json.encodeToString(ListSerializer(ThematicVerseGroup.serializer()), groups), Charsets.UTF_8)
-    }
-
-    // ---- Prayer Schedule Cache ----
-    fun loadPrayerScheduleCache(): MutableMap<String, PrayerSchedule> = synchronized(lock) {
-        val file = File(privateWorshipDir, "prayer-times-cache.json")
-        if (!file.exists()) return mutableMapOf()
-        return try {
-            json.decodeFromString(MapSerializer(String.serializer(), PrayerSchedule.serializer()), file.readText(Charsets.UTF_8)).toMutableMap()
-        } catch (_: Exception) {
-            mutableMapOf()
-        }
-    }
-
-    fun savePrayerScheduleCache(cache: Map<String, PrayerSchedule>) = synchronized(lock) {
-        val file = File(privateWorshipDir, "prayer-times-cache.json")
-        file.parentFile?.mkdirs()
-        file.writeText(json.encodeToString(MapSerializer(String.serializer(), PrayerSchedule.serializer()), cache), Charsets.UTF_8)
-    }
-
-    // ---- AI Keys & Agents ----
-    fun readAiKey(provider: String): String = synchronized(lock) {
-        val file = File(settingsDir, "$provider-key.json")
-        if (!file.exists()) return ""
-        return try {
-            val obj = json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject
-            (obj["key"] as? JsonPrimitive)?.content.orEmpty()
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    fun saveAiKey(provider: String, key: String) = synchronized(lock) {
-        val file = File(settingsDir, "$provider-key.json")
-        file.parentFile?.mkdirs()
-        val obj = JsonObject(mapOf("key" to JsonPrimitive(key.trim())))
-        file.writeText(json.encodeToString(JsonObject.serializer(), obj), Charsets.UTF_8)
-    }
-
-    fun deleteAiKey(provider: String) = synchronized(lock) {
-        val file = File(settingsDir, "$provider-key.json")
-        if (file.exists()) file.delete()
-    }
-
-    fun defaultAiAgent(): AiAgent {
-        return AiAgent(
-            id = "default",
-            name = "مساعد وِرد",
-            provider = "google",
-            model = DEFAULT_GEMINI_MODEL,
-            goal = "ساعد المستخدم في فهم وتنظيم أذكاره وأدعيته وخطته اليومية، ونفّذ التغييرات المطلوبة بعد موافقته.",
-            readResources = allAgentResources,
-            writeResources = allAgentResources
-        )
-    }
-
-    fun readAiAgents(): List<AiAgent> = synchronized(lock) {
-        val file = File(aiDir, "agents.json")
-        if (!file.exists()) return listOf(defaultAiAgent())
-        return try {
-            val list = json.decodeFromString(ListSerializer(AiAgent.serializer()), file.readText(Charsets.UTF_8))
-            list.ifEmpty { listOf(defaultAiAgent()) }
-        } catch (_: Exception) {
-            listOf(defaultAiAgent())
-        }
-    }
-
-    fun writeAiAgents(agents: List<AiAgent>) = synchronized(lock) {
-        val clean = agents.take(MAX_AI_AGENTS).ifEmpty { listOf(defaultAiAgent()) }
-        val file = File(aiDir, "agents.json")
-        file.parentFile?.mkdirs()
-        file.writeText(json.encodeToString(ListSerializer(AiAgent.serializer()), clean), Charsets.UTF_8)
-    }
-
-    fun readResourceAsJsonString(resource: String): String = synchronized(lock) {
-        val file = File(dataDir, "$resource.json")
-        return if (file.exists()) file.readText(Charsets.UTF_8) else "{}"
-    }
-
-    fun applyResourceJsonUpdate(resource: String, valueJson: String): Boolean = synchronized(lock) {
-        return try {
-            when (resource) {
-                "dhikr/counters" -> saveDhikrCounters(json.decodeFromString(ListSerializer(DhikrCounter.serializer()), valueJson))
-                "dhikr/archivedTotal" -> saveDhikrArchivedTotal(json.decodeFromString(Int.serializer(), valueJson))
-                "dhikr/dailyTotals" -> saveDhikrDailyTotals(json.decodeFromString(MapSerializer(String.serializer(), Int.serializer()), valueJson))
-                "dua/items" -> saveDuaItems(json.decodeFromString(ListSerializer(DuaItem.serializer()), valueJson))
-                "dua/favorites" -> saveDuaFavorites(json.decodeFromString(ListSerializer(String.serializer()), valueJson))
-                "dua/readings" -> saveDuaReadings(json.decodeFromString(ListSerializer(DuaReading.serializer()), valueJson))
-                "challenges/active" -> saveChallenges(json.decodeFromString(ListSerializer(ChallengeItem.serializer()), valueJson))
-                "reflections/reflections" -> saveReflections(json.decodeFromString(ListSerializer(ReflectionItem.serializer()), valueJson))
-                "achievements/badges" -> saveAchievementBadges(json.decodeFromString(ListSerializer(String.serializer()), valueJson))
-                "hadiths/custom" -> saveHadithsCustom(json.decodeFromString(ListSerializer(HadithItem.serializer()), valueJson))
-                "calendar/events" -> saveCalendarEvents(json.decodeFromString(MapSerializer(String.serializer(), CalendarDay.serializer()), valueJson))
-                "ideas/notes" -> saveIdeaNotes(json.decodeFromString(ListSerializer(IdeaNote.serializer()), valueJson))
-                "shares/items" -> saveShares(json.decodeFromString(ListSerializer(ShareItem.serializer()), valueJson))
-                "quran/favorites" -> saveQuranFavorites(json.decodeFromString(ListSerializer(QuranFavorite.serializer()), valueJson))
-                "daily-plan/plan" -> saveDailyPlan(json.decodeFromString(DailyPlan.serializer(), valueJson))
-                "private-worship/night-sessions" -> saveNightSessions(json.decodeFromString(ListSerializer(NightSession.serializer()), valueJson))
-                "profile/user_stats" -> saveProfile(json.decodeFromString(UserProfile.serializer(), valueJson))
-                "notifications/reminders" -> saveReminders(json.decodeFromString(ListSerializer(ReminderItem.serializer()), valueJson))
-                "settings/preferences" -> savePreferences(json.decodeFromString(AppPreferences.serializer(), valueJson))
-                "ai/chats" -> saveAiChats(json.decodeFromString(ListSerializer(AiChat.serializer()), valueJson))
-                else -> return false
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
     }
 
     // ---- Shared Media & Android Share Intent Ingestion ----
@@ -439,129 +305,5 @@ class WirdRepository(private val context: Context) {
         val id = "$hex$ext"
         File(sharedMediaDir, id).writeBytes(bytes)
         return SharedAttachment(id = id, name = displayName, mimeType = mime, size = bytes.size.toLong())
-    }
-
-    // ---- Backup Export & Auto-Detect Import ----
-    private fun buildBackupMap(): Map<String, JsonElement> {
-        val map = linkedMapOf<String, JsonElement>()
-        val resourceFiles = allAgentResources + "ai/chats"
-        for (res in resourceFiles) {
-            val file = File(dataDir, "$res.json")
-            if (file.exists()) {
-                runCatching { map[res] = json.parseToJsonElement(file.readText(Charsets.UTF_8)) }
-            }
-        }
-        return map
-    }
-
-    fun exportBackupJson(output: OutputStream) = synchronized(lock) {
-        val payload = buildBackupMap().toMutableMap()
-        val mediaMap = linkedMapOf<String, JsonElement>()
-        sharedMediaDir.listFiles()?.filter { it.isFile }?.forEach { file ->
-            mediaMap[file.name] = JsonPrimitive(Base64.getEncoder().encodeToString(file.readBytes()))
-        }
-        payload["shared-media"] = JsonObject(mediaMap)
-        output.write(json.encodeToString(JsonObject.serializer(), JsonObject(payload)).toByteArray(Charsets.UTF_8))
-    }
-
-    fun exportBackupZip(output: OutputStream) = synchronized(lock) {
-        val payload = buildBackupMap()
-        ZipOutputStream(output).use { zos ->
-            zos.putNextEntry(ZipEntry("backup.json"))
-            zos.write(json.encodeToString(JsonObject.serializer(), JsonObject(payload)).toByteArray(Charsets.UTF_8))
-            zos.closeEntry()
-
-            val manifest = JsonObject(
-                mapOf(
-                    "application" to JsonPrimitive("Wird"),
-                    "formatVersion" to JsonPrimitive(3),
-                    "createdAt" to JsonPrimitive(Instant.now().toString())
-                )
-            )
-            zos.putNextEntry(ZipEntry("manifest.json"))
-            zos.write(json.encodeToString(JsonObject.serializer(), manifest).toByteArray(Charsets.UTF_8))
-            zos.closeEntry()
-
-            sharedMediaDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
-                zos.putNextEntry(ZipEntry("shared-media/${file.name}"))
-                zos.write(file.readBytes())
-                zos.closeEntry()
-            }
-        }
-    }
-
-    fun importBackupAuto(bytes: ByteArray): Result<AppState> {
-        val isZip = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
-        return if (isZip) {
-            importBackupZip(ByteArrayInputStream(bytes))
-        } else {
-            importBackupJson(ByteArrayInputStream(bytes))
-        }
-    }
-
-    fun importBackupJson(input: InputStream): Result<AppState> = synchronized(lock) {
-        return try {
-            val raw = input.bufferedReader(Charsets.UTF_8).readText()
-            val root = json.parseToJsonElement(raw).jsonObject
-            val dataObj = root["data"]?.let { it as? JsonObject } ?: root
-            applyBackupObject(dataObj)
-            val mediaObj = dataObj["shared-media"] as? JsonObject
-            if (mediaObj != null) {
-                sharedMediaDir.listFiles()?.forEach { it.delete() }
-                for ((name, elem) in mediaObj) {
-                    val b64 = (elem as? JsonPrimitive)?.content ?: continue
-                    sharedMediaFile(name)?.writeBytes(Base64.getDecoder().decode(b64))
-                }
-            }
-            Result.success(loadAppState())
-        } catch (_: Exception) {
-            Result.failure(IllegalStateException("ملف النسخة الاحتياطية غير صالح."))
-        }
-    }
-
-    fun importBackupZip(input: InputStream): Result<AppState> = synchronized(lock) {
-        return try {
-            var backupObj: JsonObject? = null
-            val mediaBytes = mutableMapOf<String, ByteArray>()
-            ZipInputStream(input).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val name = entry.name
-                        if (name == "backup.json") {
-                            val text = zis.readBytes().toString(Charsets.UTF_8)
-                            backupObj = json.parseToJsonElement(text).jsonObject
-                        } else if (name.startsWith("shared-media/")) {
-                            val fileName = name.removePrefix("shared-media/")
-                            mediaBytes[fileName] = zis.readBytes()
-                        }
-                    }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
-                }
-            }
-            val parsed = backupObj ?: return Result.failure(IllegalStateException("لا يحتوي الملف المضغوط على backup.json."))
-            applyBackupObject(parsed)
-            if (mediaBytes.isNotEmpty()) {
-                sharedMediaDir.listFiles()?.forEach { it.delete() }
-                for ((name, bytes) in mediaBytes) {
-                    sharedMediaFile(name)?.writeBytes(bytes)
-                }
-            }
-            Result.success(loadAppState())
-        } catch (_: Exception) {
-            Result.failure(IllegalStateException("تعذر قراءة ملف النسخة المضغوطة."))
-        }
-    }
-
-    private fun applyBackupObject(obj: JsonObject) {
-        for ((key, value) in obj) {
-            if (key == "shared-media" || key == "private-worship/days" || key == "usage/records" || key == "ai/activity") {
-                continue
-            }
-            if (key in allAgentResources || key == "ai/chats") {
-                applyResourceJsonUpdate(key, value.toString())
-            }
-        }
     }
 }

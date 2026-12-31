@@ -29,7 +29,6 @@ import java.util.concurrent.TimeUnit
 
 object NotificationHelper {
     const val CHANNEL_REMINDERS = "wird_reminders"
-    const val CHANNEL_NIGHT = "wird_night_worship"
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_BODY = "extra_body"
     const val EXTRA_ROUTE = "extra_route"
@@ -44,15 +43,7 @@ object NotificationHelper {
         ).apply {
             description = context.getString(R.string.notif_channel_reminders_desc)
         }
-        val nightChannel = NotificationChannel(
-            CHANNEL_NIGHT,
-            context.getString(R.string.notif_channel_night_name),
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = context.getString(R.string.notif_channel_night_desc)
-        }
         manager.createNotificationChannel(reminderChannel)
-        manager.createNotificationChannel(nightChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {

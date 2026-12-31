@@ -2,8 +2,6 @@ package com.wird.ibadah.domain
 
 import com.wird.ibadah.model.AchievementItem
 import com.wird.ibadah.model.AppState
-import java.time.Instant
-import java.time.ZoneId
 
 object AchievementEngine {
     val categoryOrder = listOf(
@@ -20,28 +18,15 @@ object AchievementEngine {
         val notes = state.ideaNotes
         val duas = state.duaItems
         val readings = state.duaReadings
-        val nightSessions = state.nightSessions
         val planMetrics = DailyPlanLogic.achievementMetrics(state.dailyPlan)
 
         val totalDhikr = counters.sumOf { it.total.coerceAtLeast(0) }
         val readingDays = readings.mapNotNull { it.day.ifBlank { null } }.toSet()
-        val completedNightSessions = nightSessions.filter { session ->
-            session.status == "ended" && session.endReason == "fajr" &&
-                session.activities.any { it.type == "qiyam" && it.witrDone }
-        }
-        val nightDays = completedNightSessions.mapNotNull { session ->
-            session.nightDate.ifBlank {
-                runCatching {
-                    Instant.parse(session.startedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-                }.getOrNull()
-            }
-        }.toSet()
 
         val activeDays = (
             counters.flatMap { it.activityDates } +
                 challenges.flatMap { it.dates } +
                 readingDays +
-                nightDays +
                 planMetrics.completedDays
             ).toSet().size
 
@@ -60,9 +45,6 @@ object AchievementEngine {
             AchievementItem("dua-three-days", "ورد الدعاء", "اقرأ دعاءً في ثلاثة أيام", readingDays.size >= 3, "worship", "متوسط"),
             AchievementItem("dua-week", "مواظبة الدعاء", "اقرأ دعاءً في سبعة أيام", readingDays.size >= 7, "worship", "صعب"),
             AchievementItem("important-dua", "دعاء قريب", "ميّز دعاءً لمتابعته", duas.any { it.important }, "worship", "سهل"),
-            AchievementItem("night-session", "قيام الليل", "سجّل الوتر وأتم جلسة ليلية حتى الفجر", completedNightSessions.isNotEmpty(), "worship", "متوسط"),
-            AchievementItem("night-three", "ثلاث ليالٍ", "أكمل جلسات العبادة في ثلاثة أيام", nightDays.size >= 3, "worship", "متوسط"),
-            AchievementItem("night-week", "مواظبة ليلية", "أكمل جلسات العبادة في سبعة أيام", nightDays.size >= 7, "worship", "صعب"),
             AchievementItem("plan-first", "أول يوم مخطط", "أكمل مهمة من خطتك اليومية", planMetrics.completedTasks >= 1, "life", "سهل"),
             AchievementItem("plan-three-days", "خطة تثبت", "أكمل مهامًا في ثلاثة أيام", planMetrics.completedDays.size >= 3, "life", "متوسط"),
             AchievementItem("plan-week", "أسبوع متوازن", "أكمل مهامًا في سبعة أيام", planMetrics.completedDays.size >= 7, "life", "صعب"),

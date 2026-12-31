@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Favorite
@@ -304,11 +305,19 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Box(
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.goldSoft)
+                                .border(1.dp, colors.gold.copy(alpha = 0.42f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            IslamicStarMedallion(size = 38.dp, color = colors.gold.copy(alpha = 0.45f), strokeWidth = 1.2f)
-                            IslamicStarMedallion(size = 16.dp, color = colors.gold, filled = true)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                                contentDescription = null,
+                                tint = colors.gold,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text("آيات القرآن حسب الموضوع", style = MaterialTheme.typography.titleMedium, color = colors.ink)
@@ -526,24 +535,18 @@ private fun HomeShortcutCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                IslamicStarMedallion(
-                    size = 46.dp,
-                    color = colors.accentSoft,
-                    filled = true
-                )
-                IslamicStarMedallion(
-                    size = 46.dp,
-                    color = colors.gold.copy(alpha = 0.42f),
-                    strokeWidth = 1f
-                )
                 Icon(
-                    imageVector = glyphIcon(route.glyph),
+                    imageVector = glyphIcon(route.glyph, filled = false),
                     contentDescription = route.label,
                     tint = if (colors.isDark) colors.accent else colors.accentDeep,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -573,13 +576,10 @@ private fun homeRouteSummary(route: WirdRoute, state: WirdUiState): String {
         WirdRoute.CHALLENGES -> "${ArabicFormatting.number(app.challenges.size)} تحديات جارية"
         WirdRoute.REFLECTIONS -> "${ArabicFormatting.number(app.reflections.size)} تأملات قرآنية"
         WirdRoute.ACHIEVEMENTS -> "${ArabicFormatting.number(AchievementEngine.generateAchievements(app).count { it.done })} إنجازات محققة"
-        WirdRoute.CALENDAR -> "${ArabicFormatting.number(app.calendarEvents.values.sumOf { it.appointments.size })} موعد ونشاط"
         WirdRoute.QURAN_FAVORITES -> "${ArabicFormatting.number(app.quranFavorites.size)} آيات محفوظة"
         WirdRoute.IDEAS -> "${ArabicFormatting.number(app.ideaNotes.size)} مسودة محفوظة"
         WirdRoute.SHARES -> "${ArabicFormatting.number(app.shares.size)} مشاركات واردة"
-        WirdRoute.AI_ASSISTANT -> "مساعد ذكي متصل ببياناتك"
         WirdRoute.HADITHS -> "${ArabicFormatting.number(state.hadithCatalog.categories.sumOf { it.hadiths.size } + app.hadithsCustom.size)} حديث نبوي"
-        WirdRoute.PRIVATE_WORSHIP -> "مواقيت الليل وجلسات القيام"
         WirdRoute.PROFILE -> app.profile.name.ifBlank { "ملفك وتطلعاتك اليومية" }
         else -> route.label
     }

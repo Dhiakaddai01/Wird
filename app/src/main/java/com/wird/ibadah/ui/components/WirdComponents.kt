@@ -40,8 +40,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -73,7 +86,6 @@ import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Today
@@ -116,26 +128,25 @@ import androidx.compose.ui.unit.dp
 import com.wird.ibadah.ui.theme.LocalWirdColors
 import com.wird.ibadah.ui.theme.drawRubElHizb
 
-fun glyphIcon(glyph: String): ImageVector = when (glyph) {
-    "house" -> Icons.Outlined.Home
-    "circle-dot" -> Icons.Outlined.RadioButtonChecked
-    "heart-handshake", "hand-heart" -> Icons.Outlined.VolunteerActivism
-    "flag-triangle-right" -> Icons.Outlined.Flag
-    "sparkles" -> Icons.Outlined.AutoAwesome
-    "award" -> Icons.Outlined.EmojiEvents
+fun glyphIcon(glyph: String, filled: Boolean = false): ImageVector = when (glyph) {
+    "house" -> if (filled) Icons.Filled.Home else Icons.Outlined.Home
+    "circle-dot" -> if (filled) Icons.Filled.RadioButtonChecked else Icons.Outlined.RadioButtonChecked
+    "heart-handshake", "hand-heart" -> if (filled) Icons.Filled.VolunteerActivism else Icons.Outlined.VolunteerActivism
+    "flag-triangle-right" -> if (filled) Icons.Filled.Flag else Icons.Outlined.Flag
+    "sparkles" -> if (filled) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
+    "award" -> if (filled) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents
     "calendar-days" -> Icons.Outlined.Today
     "calendar-check" -> Icons.Outlined.EventAvailable
-    "heart" -> Icons.Outlined.FavoriteBorder
+    "heart" -> if (filled) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
     "heart-filled" -> Icons.Outlined.Favorite
-    "list-check" -> Icons.AutoMirrored.Outlined.ListAlt
-    "notebook-pen" -> Icons.Outlined.Description
-    "share-2" -> Icons.Outlined.Share
-    "bot" -> Icons.Outlined.SmartToy
-    "book-open-check", "book-open" -> Icons.AutoMirrored.Outlined.MenuBook
+    "list-check" -> if (filled) Icons.AutoMirrored.Filled.ListAlt else Icons.AutoMirrored.Outlined.ListAlt
+    "notebook-pen" -> if (filled) Icons.Filled.Description else Icons.Outlined.Description
+    "share-2" -> if (filled) Icons.Filled.Share else Icons.Outlined.Share
+    "book-open-check", "book-open" -> if (filled) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook
     "chart-column" -> Icons.Outlined.BarChart
     "moon-star" -> Icons.Outlined.DarkMode
-    "id-card" -> Icons.Outlined.Badge
-    "settings-2" -> Icons.Outlined.Settings
+    "id-card" -> if (filled) Icons.Filled.Badge else Icons.Outlined.Badge
+    "settings-2" -> if (filled) Icons.Filled.Settings else Icons.Outlined.Settings
     "shield-check" -> Icons.Outlined.Shield
     "scale" -> Icons.Outlined.Scale
     "sun" -> Icons.Outlined.WbSunny
@@ -614,24 +625,19 @@ fun WirdEmptyState(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
-                modifier = Modifier.size(58.dp),
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accent.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                IslamicStarMedallion(size = 56.dp, color = colors.gold.copy(alpha = 0.45f), strokeWidth = 1.2f)
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.accentSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = if (colors.isDark) colors.accent else colors.accentDeep,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (colors.isDark) colors.accent else colors.accentDeep,
+                    modifier = Modifier.size(26.dp)
+                )
             }
             Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted)

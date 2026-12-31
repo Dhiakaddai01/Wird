@@ -237,7 +237,7 @@ fun SettingsScreen(
                 }
                 Text("الأقسام الظاهرة", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WirdRoute.entries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS }.forEach { r ->
+                    WirdRoute.enabledEntries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS }.forEach { r ->
                         val active = r.id in prefs.homeSections
                         WirdFilterChip(
                             label = r.label,
@@ -251,7 +251,7 @@ fun SettingsScreen(
                 }
                 if (prefs.homeSort == "manual") {
                     Text("الترتيب اليدوي", style = MaterialTheme.typography.labelMedium, color = colors.gold)
-                    val selectedRoutes = WirdRoute.entries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }
+                    val selectedRoutes = WirdRoute.enabledEntries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }
                     val orderedIds = prefs.homeOrder.filter { id -> selectedRoutes.any { it.id == id } } +
                         selectedRoutes.map { it.id }.filter { it !in prefs.homeOrder }
                     orderedIds.forEach { id ->

@@ -71,12 +71,12 @@ fun QuranFavoritesScreen(
                     WirdFilterChip(
                         label = "شبكة",
                         selected = layout == "grid",
-                        onClick = { viewModel.updatePreferences { it.copy(favoriteVerseLayout = "grid") } }
+                        onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(favoriteVerseLayout = "grid") } }
                     )
                     WirdFilterChip(
                         label = "قائمة",
                         selected = layout == "list",
-                        onClick = { viewModel.updatePreferences { it.copy(favoriteVerseLayout = "list") } }
+                        onClick = { viewModel.updatePreferences(syncWorkers = false) { it.copy(favoriteVerseLayout = "list") } }
                     )
                 }
             }
@@ -131,7 +131,7 @@ private fun FavoriteVerseCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = fav.text,
+                text = "﴿ ${fav.text} ﴾",
                 fontFamily = AmiriFontFamily,
                 style = MaterialTheme.typography.headlineSmall,
                 color = colors.ink

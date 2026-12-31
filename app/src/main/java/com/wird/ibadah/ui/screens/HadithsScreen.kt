@@ -193,6 +193,7 @@ fun HadithsScreen(
         var category by remember { mutableStateOf("الأحاديث المضافة") }
         var sources by remember { mutableStateOf("") }
         var grade by remember { mutableStateOf("صحيح") }
+        var errorMsg by remember { mutableStateOf<String?>(null) }
 
         Dialog(onDismissRequest = { showAddDialog = false }) {
             Surface(
@@ -208,17 +209,26 @@ fun HadithsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("إضافة حديث نبوي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                    WirdTextField(value = text, onValueChange = { text = it }, label = "نص الحديث", singleLine = false, minLines = 3, testTag = "hadith_text_input")
-                    WirdTextField(value = narrator, onValueChange = { narrator = it }, label = "الراوي")
+                    WirdTextField(value = text, onValueChange = { text = it; errorMsg = null }, label = "نص الحديث", singleLine = false, minLines = 3, testTag = "hadith_text_input")
+                    WirdTextField(value = narrator, onValueChange = { narrator = it; errorMsg = null }, label = "الراوي")
                     WirdTextField(value = category, onValueChange = { category = it }, label = "التصنيف")
                     WirdTextField(value = sources, onValueChange = { sources = it }, label = "المصادر (سطر لكل مصدر)", singleLine = false, minLines = 2)
                     WirdTextField(value = grade, onValueChange = { grade = it }, label = "الدرجة")
+                    errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         WirdAccentButton(
                             text = "حفظ الحديث",
                             onClick = {
-                                viewModel.addCustomHadith(text, narrator, category, sources, grade)
-                                showAddDialog = false
+                                if (text.isBlank()) {
+                                    errorMsg = "أدخل نص الحديث أولاً"
+                                } else {
+                                    val saved = viewModel.addCustomHadith(text, narrator, category, sources, grade)
+                                    if (saved) {
+                                        showAddDialog = false
+                                    } else {
+                                        errorMsg = "هذا الحديث موجود مسبقاً أو تعذّر حفظه"
+                                    }
+                                }
                             },
                             modifier = Modifier.weight(1f).testTag("hadith_save_button")
                         )

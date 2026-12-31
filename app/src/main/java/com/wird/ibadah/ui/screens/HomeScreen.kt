@@ -93,11 +93,14 @@ fun HomeScreen(
     val isFav = state.appState.quranFavorites.any { it.id == verseId }
     var libraryExpanded by remember { mutableStateOf(false) }
 
-    val achievements = remember(state.appState) {
-        AchievementEngine.generateAchievements(state.appState)
+    val earnedCount = remember(state.appState) {
+        if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) AchievementEngine.generateAchievements(state.appState).count { it.done } else 0
     }
-    val earnedCount = achievements.count { it.done }
+    val totalAchievementsCount = remember(state.appState) {
+        if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) AchievementEngine.generateAchievements(state.appState).size else 0
+    }
     val totalDhikr = state.appState.dhikrCounters.sumOf { it.total.coerceAtLeast(0) }
+    val activeChallengesCount = state.appState.challenges.count { !it.paused }
     val orderedRoutes = remember(state.appState.preferences) {
         resolveOrderedHomeRoutes(state)
     }
@@ -368,16 +371,29 @@ fun HomeScreen(
                         .clip(RoundedCornerShape(22.dp))
                         .clickable { viewModel.navigate(WirdRoute.DHIKR) }
                 )
-                WirdStatTile(
-                    value = "${ArabicFormatting.number(earnedCount)} / ${ArabicFormatting.number(achievements.size)}",
-                    label = "إنجازات مسيرتك في وِرد",
-                    highlightGold = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .liquidSpringPress(0.955f)
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable { viewModel.navigate(WirdRoute.ACHIEVEMENTS) }
-                )
+                if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) {
+                    WirdStatTile(
+                        value = "${ArabicFormatting.number(earnedCount)} / ${ArabicFormatting.number(totalAchievementsCount)}",
+                        label = "إنجازات مسيرتك في وِرد",
+                        highlightGold = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .liquidSpringPress(0.955f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable { viewModel.navigate(WirdRoute.ACHIEVEMENTS) }
+                    )
+                } else {
+                    WirdStatTile(
+                        value = ArabicFormatting.number(activeChallengesCount),
+                        label = "تحديات نشطة الآن",
+                        highlightGold = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .liquidSpringPress(0.955f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable { viewModel.navigate(WirdRoute.CHALLENGES) }
+                    )
+                }
             }
         }
 
@@ -573,21 +589,20 @@ private fun homeRouteSummary(route: WirdRoute, state: WirdUiState): String {
         }
         WirdRoute.DHIKR -> "${ArabicFormatting.number(app.dhikrCounters.size)} عدادات ذكر"
         WirdRoute.DUA -> "${ArabicFormatting.number(app.duaItems.size)} دعاء مأثور"
-        WirdRoute.CHALLENGES -> "${ArabicFormatting.number(app.challenges.size)} تحديات جارية"
-        WirdRoute.REFLECTIONS -> "${ArabicFormatting.number(app.reflections.size)} تأملات قرآنية"
-        WirdRoute.ACHIEVEMENTS -> "${ArabicFormatting.number(AchievementEngine.generateAchievements(app).count { it.done })} إنجازات محققة"
+        WirdRoute.CHALLENGES -> "${ArabicFormatting.number(app.challenges.count { !it.paused })} تحديات نشطة"
+        WirdRoute.ACHIEVEMENTS -> if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) "${ArabicFormatting.number(AchievementEngine.generateAchievements(app).count { it.done })} إنجازات محققة" else route.label
         WirdRoute.QURAN_FAVORITES -> "${ArabicFormatting.number(app.quranFavorites.size)} آيات محفوظة"
         WirdRoute.IDEAS -> "${ArabicFormatting.number(app.ideaNotes.size)} مسودة محفوظة"
         WirdRoute.SHARES -> "${ArabicFormatting.number(app.shares.size)} مشاركات واردة"
         WirdRoute.HADITHS -> "${ArabicFormatting.number(state.hadithCatalog.categories.sumOf { it.hadiths.size } + app.hadithsCustom.size)} حديث نبوي"
-        WirdRoute.PROFILE -> app.profile.name.ifBlank { "ملفك وتطلعاتك اليومية" }
+        WirdRoute.PROFILE -> app.profile.name.ifBlank { "ملفك وأورادك اليومية" }
         else -> route.label
     }
 }
 
 private fun resolveOrderedHomeRoutes(state: WirdUiState): List<WirdRoute> {
     val prefs = state.appState.preferences
-    val selected = WirdRoute.entries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }
+    val selected = WirdRoute.enabledEntries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }
     return if (prefs.homeSort == "manual") {
         val orderMap = prefs.homeOrder.withIndex().associate { it.value to it.index }
         selected.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }

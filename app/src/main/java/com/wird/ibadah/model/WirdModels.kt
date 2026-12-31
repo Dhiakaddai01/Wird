@@ -1,5 +1,6 @@
 package com.wird.ibadah.model
 
+import com.wird.ibadah.FeatureFlags
 import kotlinx.serialization.Serializable
 
 enum class WirdRoute(
@@ -11,7 +12,6 @@ enum class WirdRoute(
     DHIKR("dhikr", "المسبحة", "circle-dot"),
     DUA("dua", "الأدعية", "heart-handshake"),
     CHALLENGES("challenges", "التحديات", "flag-triangle-right"),
-    REFLECTIONS("reflections", "التأملات", "sparkles"),
     ACHIEVEMENTS("achievements", "الإنجازات", "award"),
     QURAN_FAVORITES("quran-favorites", "الآيات المفضلة", "heart"),
     DAILY_PLAN("daily-plan", "يومي", "list-check"),
@@ -21,9 +21,19 @@ enum class WirdRoute(
     PROFILE("profile", "بطاقة المسلم", "id-card"),
     SETTINGS("settings", "الإعدادات", "settings-2");
 
+    val isEnabled: Boolean
+        get() = when (this) {
+            ACHIEVEMENTS -> FeatureFlags.ACHIEVEMENTS_ENABLED
+            DAILY_PLAN -> FeatureFlags.DAILY_PLAN_ENABLED
+            else -> true
+        }
+
     companion object {
-        fun fromId(id: String): WirdRoute = entries.firstOrNull { it.id == id } ?: HOME
-        fun fromIdOrNull(id: String): WirdRoute? = entries.firstOrNull { it.id == id }
+        val enabledEntries: List<WirdRoute>
+            get() = entries.filter { it.isEnabled }
+
+        fun fromId(id: String): WirdRoute = enabledEntries.firstOrNull { it.id == id } ?: HOME
+        fun fromIdOrNull(id: String): WirdRoute? = enabledEntries.firstOrNull { it.id == id }
     }
 }
 
@@ -67,19 +77,11 @@ data class ChallengeItem(
     val id: String,
     val title: String,
     val duration: Int = 30,
-    val frequency: String = "daily",
+    val frequency: String = "daily", // "daily", "weekly", "count"
+    val category: String = "dhikr", // "quran", "dhikr", "dua", "prayer", "charity", "character"
+    val targetPerPeriod: Int = 1,
     val dates: List<String> = emptyList(),
     val paused: Boolean = false
-)
-
-@Serializable
-data class ReflectionItem(
-    val id: String,
-    val verse: String,
-    val reference: String,
-    val text: String = "",
-    val ayah: String = "",
-    val sourceShareId: String = ""
 )
 
 @Serializable
@@ -180,10 +182,7 @@ data class UserProfile(
     val photo: String = "",
     val quranPlan: String = "",
     val favoriteSurah: String = "",
-    val preferredDhikr: String = "",
-    val appGoal: String = "",
-    val intention: String = "",
-    val commitment: String = ""
+    val preferredDhikr: String = ""
 )
 
 @Serializable
@@ -275,7 +274,7 @@ data class AppPreferences(
     val haptics: Boolean = true,
     val homeSort: String = "default", // "default", "manual"
     val homeSections: List<String> = listOf(
-        "daily-plan", "dua", "quran-favorites", "reflections", "hadiths", "challenges", "ideas"
+        "dua", "quran-favorites", "hadiths", "challenges", "ideas"
     ),
     val homeOrder: List<String> = emptyList(),
     val favoriteVerseLayout: String = "grid", // "grid", "list"
@@ -299,7 +298,6 @@ data class AppState(
     val duaFavorites: List<String> = emptyList(),
     val duaReadings: List<DuaReading> = emptyList(),
     val challenges: List<ChallengeItem> = emptyList(),
-    val reflections: List<ReflectionItem> = emptyList(),
     val achievementBadges: List<String> = emptyList(),
     val hadithsCustom: List<HadithItem> = emptyList(),
     val ideaNotes: List<IdeaNote> = emptyList(),

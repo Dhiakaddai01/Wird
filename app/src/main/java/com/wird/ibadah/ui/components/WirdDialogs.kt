@@ -55,14 +55,15 @@ import com.wird.ibadah.ContextMenuTarget
 import com.wird.ibadah.ReminderDialogTarget
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
+import com.wird.ibadah.FeatureFlags
 import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
+import com.wird.ibadah.domain.ChallengeLogic
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
-import com.wird.ibadah.model.ReflectionItem
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.theme.LocalWirdColors
 import java.time.Instant
@@ -127,7 +128,7 @@ fun AllSectionsPickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(WirdRoute.entries) { route ->
+                items(WirdRoute.enabledEntries) { route ->
                     val active = route == currentRoute
                     Surface(
                         modifier = Modifier
@@ -315,7 +316,6 @@ fun WirdContextMenuSheet(
     onEditDhikr: (DhikrCounter) -> Unit,
     onEditDua: (DuaItem) -> Unit,
     onEditChallenge: (ChallengeItem) -> Unit,
-    onEditReflection: (ReflectionItem) -> Unit,
     onEditDailyTask: (DailyTask) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -409,28 +409,6 @@ fun WirdContextMenuSheet(
                         }
                     }
                 }
-                "reflection" -> {
-                    val item = state.appState.reflections.firstOrNull { it.id == target.itemId }
-                    if (item != null) {
-                        Text(item.reference, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow("تثبيت كمقطع بارز", "pin") {
-                            onDismiss()
-                            viewModel.featureReflection(item.id)
-                        }
-                        ContextActionRow("نسخ المقطع", "copy") {
-                            onDismiss()
-                            viewModel.copyToClipboard(item.reference, "${item.verse}\n${item.text}", "تم نسخ التأمل")
-                        }
-                        ContextActionRow("تعديل التأمل", "pencil") {
-                            onDismiss()
-                            onEditReflection(item)
-                        }
-                        ContextActionRow("حذف التأمل", "trash-2", danger = true) {
-                            onDismiss()
-                            viewModel.deleteReflection(item.id)
-                        }
-                    }
-                }
                 "note" -> {
                     val item = state.appState.ideaNotes.firstOrNull { it.id == target.itemId }
                     if (item != null) {
@@ -449,7 +427,7 @@ fun WirdContextMenuSheet(
                         }
                     }
                 }
-                "daily-plan-task" -> {
+                "daily-plan-task" -> if (FeatureFlags.DAILY_PLAN_ENABLED) {
                     val item = state.appState.dailyPlan.tasks.firstOrNull { it.id == target.itemId }
                     if (item != null) {
                         Text(item.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
@@ -463,7 +441,7 @@ fun WirdContextMenuSheet(
                         }
                     }
                 }
-                "badge" -> {
+                "badge" -> if (FeatureFlags.ACHIEVEMENTS_ENABLED) {
                     val badge = AchievementEngine.generateAchievements(state.appState).firstOrNull { it.id == target.itemId }
                     if (badge != null) {
                         Text(badge.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
@@ -647,66 +625,30 @@ fun DuaEditDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChallengeEditDialog(
     initial: ChallengeItem?,
-    onSave: (title: String, duration: Int) -> Unit,
+    onSave: (title: String, duration: Int, frequency: String, category: String, targetPerPeriod: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
     var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
     var duration by remember(initial) { mutableStateOf((initial?.duration ?: 30).toString()) }
+    var frequency by remember(initial) { mutableStateOf(initial?.frequency?.takeIf { it in ChallengeLogic.frequencyLabels } ?: "daily") }
+    var category by remember(initial) { mutableStateOf(initial?.category?.takeIf { it in ChallengeLogic.categoryLabels } ?: "dhikr") }
+    var targetText by remember(initial) { mutableStateOf((initial?.targetPerPeriod ?: 1).toString()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.dialogBg,
-            border = BorderStroke(1.dp, colors.line)
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(if (initial == null) "إضافة تحدٍ جديد" else "تعديل التحدي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان التحدي", testTag = "challenge_title_input")
-                WirdTextField(value = duration, onValueChange = { duration = it.filter(Char::isDigit); errorMsg = null }, label = "المدة بالأيام", testTag = "challenge_duration_input")
-                errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    WirdAccentButton(
-                        text = "حفظ",
-                        onClick = {
-                            val parsedDuration = duration.toIntOrNull() ?: 0
-                            when {
-                                title.isBlank() -> errorMsg = "أدخل عنوان التحدي أولاً"
-                                parsedDuration < 1 -> errorMsg = "أدخل مدة صحيحة بالأيام"
-                                else -> {
-                                    onSave(title.trim(), parsedDuration)
-                                    onDismiss()
-                                }
-                            }
-                        },
-                        modifier = Modifier.weight(1f).testTag("challenge_save_button")
-                    )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
-                }
-            }
-        }
+    val durationLabel = when (frequency) {
+        "weekly" -> "عدد الأسابيع"
+        "count" -> "الهدف الإجمالي بالعدد"
+        else -> "المدة بالأيام"
     }
-}
-
-@Composable
-fun ReflectionEditDialog(
-    initial: ReflectionItem?,
-    onSave: (verse: String, reference: String, text: String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val colors = LocalWirdColors.current
-    var verse by remember(initial) { mutableStateOf(initial?.verse.orEmpty()) }
-    var reference by remember(initial) { mutableStateOf(initial?.reference.orEmpty()) }
-    var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val targetLabel = when (frequency) {
+        "weekly" -> "مرات الإنجاز أسبوعياً"
+        else -> "مرات الإنجاز يومياً"
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -721,25 +663,68 @@ fun ReflectionEditDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(if (initial == null) "تأمل جديد" else "تعديل التأمل", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = verse, onValueChange = { verse = it; errorMsg = null }, label = "الآية أو المقطع", singleLine = false, minLines = 2, testTag = "reflection_verse_input")
-                WirdTextField(value = reference, onValueChange = { reference = it; errorMsg = null }, label = "السورة والمرجع", testTag = "reflection_ref_input")
-                WirdTextField(value = text, onValueChange = { text = it; errorMsg = null }, label = "تأملك الشخصي", singleLine = false, minLines = 3, testTag = "reflection_note_input")
+                Text(if (initial == null) "إضافة تحدٍ جديد" else "تعديل التحدي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان التحدي", testTag = "challenge_title_input")
+
+                Text("التصنيف", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChallengeLogic.categoryLabels.forEach { (key, label) ->
+                        WirdFilterChip(
+                            label = label,
+                            selected = category == key,
+                            onClick = { category = key }
+                        )
+                    }
+                }
+
+                Text("نوع التحدي", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChallengeLogic.frequencyLabels.forEach { (key, label) ->
+                        WirdFilterChip(
+                            label = label,
+                            selected = frequency == key,
+                            onClick = {
+                                frequency = key
+                                errorMsg = null
+                            }
+                        )
+                    }
+                }
+
+                WirdTextField(
+                    value = duration,
+                    onValueChange = { duration = it.filter(Char::isDigit); errorMsg = null },
+                    label = durationLabel,
+                    testTag = "challenge_duration_input"
+                )
+
+                if (frequency != "count") {
+                    WirdTextField(
+                        value = targetText,
+                        onValueChange = { targetText = it.filter(Char::isDigit); errorMsg = null },
+                        label = targetLabel,
+                        testTag = "challenge_target_input"
+                    )
+                }
+
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ",
                         onClick = {
+                            val parsedDuration = duration.toIntOrNull() ?: 0
+                            val parsedTarget = if (frequency == "count") 1 else (targetText.toIntOrNull() ?: 1)
                             when {
-                                verse.isBlank() -> errorMsg = "أدخل نص الآية أو المقطع"
-                                reference.isBlank() -> errorMsg = "أدخل السورة والمرجع"
+                                title.isBlank() -> errorMsg = "أدخل عنوان التحدي أولاً"
+                                parsedDuration < 1 -> errorMsg = "أدخل هدفاً أو مدة أكبر من صفر"
+                                parsedTarget < 1 || parsedTarget > 50 -> errorMsg = "اجعل مرات الإنجاز بين ١ و ٥٠"
                                 else -> {
-                                    onSave(verse.trim(), reference.trim(), text.trim())
+                                    onSave(title.trim(), parsedDuration, frequency, category, parsedTarget)
                                     onDismiss()
                                 }
                             }
                         },
-                        modifier = Modifier.weight(1f).testTag("reflection_save_button")
+                        modifier = Modifier.weight(1f).testTag("challenge_save_button")
                     )
                     WirdSoftButton(text = "إلغاء", onClick = onDismiss)
                 }

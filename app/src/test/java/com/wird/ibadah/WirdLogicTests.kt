@@ -98,4 +98,75 @@ class WirdLogicTests {
         assertEquals("دعاء السكينة", state.duaItems.first().title)
         assertEquals(7, state.dhikrCounters.first().count)
     }
+
+    @Test
+    fun challengeLogicComputesStreaksWeeklyAndCountProgress() {
+        val daily = ChallengeItem(
+            id = "ch-daily",
+            title = "أذكار الصباح والمساء",
+            duration = 30,
+            frequency = "daily",
+            category = "dhikr",
+            targetPerPeriod = 2,
+            dates = listOf("2026-04-08", "2026-04-08", "2026-04-09", "2026-04-09", "2026-04-10")
+        )
+        val pDaily = com.wird.ibadah.domain.ChallengeLogic.computeProgress(daily, "2026-04-10")
+        assertEquals(2, pDaily.doneCount)
+        assertEquals(1, pDaily.todayCount)
+        assertFalse(pDaily.doneToday)
+        assertEquals(3, pDaily.currentStreak)
+        assertEquals(7, pDaily.lastSevenDays.size)
+        assertTrue(pDaily.lastSevenDays.last().isToday)
+
+        val weekly = ChallengeItem(
+            id = "ch-weekly",
+            title = "سورة الكهف",
+            duration = 4,
+            frequency = "weekly",
+            category = "quran",
+            targetPerPeriod = 1,
+            dates = listOf("2026-04-03", "2026-04-10")
+        )
+        val pWeekly = com.wird.ibadah.domain.ChallengeLogic.computeProgress(weekly, "2026-04-10")
+        assertEquals(2, pWeekly.doneCount)
+        assertTrue(pWeekly.doneToday)
+        assertEquals(2, pWeekly.currentStreak)
+
+        val countBased = ChallengeItem(
+            id = "ch-count",
+            title = "صدقة",
+            duration = 10,
+            frequency = "count",
+            category = "charity",
+            targetPerPeriod = 1,
+            dates = listOf("2026-04-10", "2026-04-10", "2026-04-10")
+        )
+        val pCount = com.wird.ibadah.domain.ChallengeLogic.computeProgress(countBased, "2026-04-10")
+        assertEquals(3, pCount.doneCount)
+        assertEquals(3, pCount.todayCount)
+        assertTrue(pCount.doneToday)
+    }
+
+    @Test
+    fun curatedThematicVersesHaveNoDuplicatesAndNonBlankContent() {
+        val groups = ThematicVerses.embeddedGroups
+        assertTrue(groups.isNotEmpty())
+        val allVerses = groups.flatMap { it.verses }
+        assertTrue(allVerses.size >= 50)
+        val uniqueRefs = allVerses.map { "${it.surah}:${it.ayah}" }.toSet()
+        assertEquals(allVerses.size, uniqueRefs.size)
+        assertTrue(allVerses.all { it.text.isNotBlank() && it.surah.isNotBlank() && it.ayah > 0 })
+    }
+
+    @Test
+    fun featureFlagsHideDisabledRoutesWithoutRemovingSource() {
+        val enabled = com.wird.ibadah.model.WirdRoute.enabledEntries
+        assertEquals(FeatureFlags.ACHIEVEMENTS_ENABLED, com.wird.ibadah.model.WirdRoute.ACHIEVEMENTS in enabled)
+        assertEquals(FeatureFlags.DAILY_PLAN_ENABLED, com.wird.ibadah.model.WirdRoute.DAILY_PLAN in enabled)
+        assertFalse(FeatureFlags.ACHIEVEMENTS_ENABLED)
+        assertFalse(FeatureFlags.DAILY_PLAN_ENABLED)
+        assertEquals(null, com.wird.ibadah.model.WirdRoute.fromIdOrNull("achievements"))
+        assertEquals(null, com.wird.ibadah.model.WirdRoute.fromIdOrNull("daily-plan"))
+        assertEquals(null, com.wird.ibadah.model.WirdRoute.fromIdOrNull("reflections"))
+    }
 }

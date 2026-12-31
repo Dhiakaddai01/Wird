@@ -14,11 +14,12 @@ import androidx.lifecycle.viewModelScope
 import com.wird.ibadah.data.WirdRepository
 import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
+import com.wird.ibadah.domain.ChallengeLogic
+import com.wird.ibadah.domain.ChallengeTemplate
 import com.wird.ibadah.domain.DailyPlanLogic
 import com.wird.ibadah.domain.DuaTrackingLogic
 import com.wird.ibadah.domain.ThematicVerses
 import com.wird.ibadah.model.*
-import com.wird.ibadah.network.QuranApiClient
 import com.wird.ibadah.system.HapticsHelper
 import com.wird.ibadah.system.NotificationHelper
 import com.wird.ibadah.system.ReminderScheduler
@@ -63,7 +64,6 @@ data class WirdUiState(
 class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
     val repository = WirdRepository(context)
-    private val quranClient = QuranApiClient(repository)
     private val haptics = HapticsHelper(context)
 
     private val _uiState = MutableStateFlow(WirdUiState())
@@ -81,17 +81,21 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { repository.loadAppState() }
             val hadiths = withContext(Dispatchers.IO) { repository.loadBundledHadiths() }
-            val cachedVerses = withContext(Dispatchers.IO) { repository.loadCachedThematicVerses() }
-            val groups = cachedVerses ?: ThematicVerses.embeddedGroups
+            val groups = ThematicVerses.embeddedGroups
 
-            val earned = AchievementEngine.generateAchievements(loaded).filter { it.done }.map { it.id }
-            val history = (loaded.achievementBadges + earned).distinct().sorted()
-            knownAchievementIds = history.toMutableSet()
-            val syncedLoaded = if (history != loaded.achievementBadges) {
-                loaded.copy(achievementBadges = history).also {
-                    withContext(Dispatchers.IO) { repository.saveAchievementBadges(history) }
-                }
-            } else loaded
+            val syncedLoaded = if (FeatureFlags.ACHIEVEMENTS_ENABLED) {
+                val earned = AchievementEngine.generateAchievements(loaded).filter { it.done }.map { it.id }
+                val history = (loaded.achievementBadges + earned).distinct().sorted()
+                knownAchievementIds = history.toMutableSet()
+                if (history != loaded.achievementBadges) {
+                    loaded.copy(achievementBadges = history).also {
+                        withContext(Dispatchers.IO) { repository.saveAchievementBadges(history) }
+                    }
+                } else loaded
+            } else {
+                knownAchievementIds = null
+                loaded
+            }
 
             val featured = ThematicVerses.pickVerse(groups)
             _uiState.update {
@@ -106,19 +110,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
             withContext(Dispatchers.IO) {
                 ReminderScheduler.rescheduleAll(context)
-            }
-
-            // Background fetch of full thematic verses
-            launch {
-                val remoteGroups = quranClient.loadThematicVerses()
-                if (remoteGroups.sumOf { g -> g.verses.size } >= 300) {
-                    _uiState.update { st ->
-                        st.copy(
-                            thematicGroups = remoteGroups,
-                            featuredVerse = if (userChangedVerse) st.featuredVerse else ThematicVerses.pickVerse(remoteGroups)
-                        )
-                    }
-                }
             }
         }
     }
@@ -149,6 +140,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Navigation ----
     fun navigate(route: WirdRoute) {
+        if (!route.isEnabled) return
         val prev = _uiState.value.currentRoute
         if (prev == route) {
             _uiState.update { it.copy(sectionsPickerOpen = false) }
@@ -214,23 +206,28 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update { current ->
             val nextApp = transform(current.appState)
-            val earned = AchievementEngine.generateAchievements(nextApp).filter { it.done }
-            val newlyEarned = knownAchievementIds?.let { known ->
-                earned.filter { it.id !in known }
-            }.orEmpty()
-            earned.forEach { knownAchievementIds?.add(it.id) }
-            val mergedBadges = (nextApp.achievementBadges + earned.map { it.id }).distinct().sorted()
-            val finalApp = if (mergedBadges != nextApp.achievementBadges) {
-                badgesToSave = mergedBadges
-                nextApp.copy(achievementBadges = mergedBadges)
-            } else nextApp
+            val finalApp = if (FeatureFlags.ACHIEVEMENTS_ENABLED) {
+                val earned = AchievementEngine.generateAchievements(nextApp).filter { it.done }
+                val newlyEarned = knownAchievementIds?.let { known ->
+                    earned.filter { it.id !in known }
+                }.orEmpty()
+                earned.forEach { knownAchievementIds?.add(it.id) }
+                val mergedBadges = (nextApp.achievementBadges + earned.map { it.id }).distinct().sorted()
 
-            if (newlyEarned.size == 1) {
-                earnedToast = "إنجاز جديد: ${newlyEarned[0].title}"
-            } else if (newlyEarned.size > 1) {
-                val names = newlyEarned.take(2).joinToString("، ") { it.title }
-                val extra = if (newlyEarned.size > 2) " و${newlyEarned.size - 2} أخرى" else ""
-                earnedToast = "إنجازات جديدة: $names$extra"
+                if (newlyEarned.size == 1) {
+                    earnedToast = "إنجاز جديد: ${newlyEarned[0].title}"
+                } else if (newlyEarned.size > 1) {
+                    val names = newlyEarned.take(2).joinToString("، ") { it.title }
+                    val extra = if (newlyEarned.size > 2) " و${newlyEarned.size - 2} أخرى" else ""
+                    earnedToast = "إنجازات جديدة: $names$extra"
+                }
+
+                if (mergedBadges != nextApp.achievementBadges) {
+                    badgesToSave = mergedBadges
+                    nextApp.copy(achievementBadges = mergedBadges)
+                } else nextApp
+            } else {
+                nextApp
             }
             current.copy(appState = finalApp)
         }
@@ -436,26 +433,67 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Challenges ----
-    fun addOrEditChallenge(title: String, duration: Int, editId: String? = null) {
-        if (title.isBlank() || duration < 1) {
+    fun addOrEditChallenge(
+        title: String,
+        duration: Int,
+        frequency: String = "daily",
+        category: String = "dhikr",
+        targetPerPeriod: Int = 1,
+        editId: String? = null
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || duration < 1) {
             showToast("أدخل عنوان التحدي ومدته")
             return
         }
+        val safeFreq = frequency.takeIf { it in ChallengeLogic.frequencyLabels } ?: "daily"
+        val safeCat = category.takeIf { it in ChallengeLogic.categoryLabels } ?: "dhikr"
+        val safeTarget = targetPerPeriod.coerceIn(1, 50)
         val list = _uiState.value.appState.challenges.toMutableList()
         if (editId == null) {
             list.add(
+                0,
                 ChallengeItem(
                     id = "challenge-${UUID.randomUUID().toString().take(8)}",
-                    title = title.trim(),
-                    duration = duration
+                    title = cleanTitle,
+                    duration = duration,
+                    frequency = safeFreq,
+                    category = safeCat,
+                    targetPerPeriod = safeTarget
                 )
             )
+            showToast("أُضيف التحدي بنجاح.")
         } else {
             val idx = list.indexOfFirst { it.id == editId }
-            if (idx >= 0) list[idx] = list[idx].copy(title = title.trim(), duration = duration)
+            if (idx >= 0) {
+                list[idx] = list[idx].copy(
+                    title = cleanTitle,
+                    duration = duration,
+                    frequency = safeFreq,
+                    category = safeCat,
+                    targetPerPeriod = safeTarget
+                )
+                showToast("تم تحديث التحدي.")
+            }
         }
         updateAppState { it.copy(challenges = list) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
+    }
+
+    fun addChallengeFromTemplate(template: ChallengeTemplate) {
+        val existing = _uiState.value.appState.challenges.any { it.title == template.title }
+        if (existing) {
+            showToast("هذا التحدي مضاف مسبقاً.")
+            return
+        }
+        vibrate("success")
+        addOrEditChallenge(
+            title = template.title,
+            duration = template.duration,
+            frequency = template.frequency,
+            category = template.category,
+            targetPerPeriod = template.targetPerPeriod
+        )
     }
 
     fun toggleChallengeDoneToday(id: String) {
@@ -464,9 +502,36 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val list = _uiState.value.appState.challenges.map { item ->
             if (item.id != id || item.paused) item
             else {
-                val dates = item.dates.toMutableSet()
-                if (today in dates) dates.remove(today) else dates.add(today)
-                item.copy(dates = dates.toList())
+                val perPeriod = item.targetPerPeriod.coerceAtLeast(1)
+                val todayCount = item.dates.count { it == today }
+                val nextDates = item.dates.toMutableList()
+                when {
+                    item.frequency == "count" -> nextDates.add(today)
+                    perPeriod > 1 -> {
+                        if (todayCount < perPeriod) nextDates.add(today)
+                        else nextDates.removeAll { it == today }
+                    }
+                    else -> {
+                        if (today in nextDates) nextDates.removeAll { it == today } else nextDates.add(today)
+                    }
+                }
+                item.copy(dates = nextDates)
+            }
+        }
+        updateAppState { it.copy(challenges = list) }
+        viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
+    }
+
+    fun undoChallengeToday(id: String) {
+        vibrate("tap")
+        val today = ArabicFormatting.todayKey()
+        val list = _uiState.value.appState.challenges.map { item ->
+            if (item.id != id || item.paused) item
+            else {
+                val nextDates = item.dates.toMutableList()
+                val idx = nextDates.lastIndexOf(today)
+                if (idx >= 0) nextDates.removeAt(idx)
+                item.copy(dates = nextDates)
             }
         }
         updateAppState { it.copy(challenges = list) }
@@ -483,56 +548,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val list = _uiState.value.appState.challenges.filterNot { it.id == id }
         updateAppState { it.copy(challenges = list) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
-    }
-
-    // ---- Reflections ----
-    fun addOrEditReflection(verse: String, reference: String, text: String, editId: String? = null) {
-        if (verse.isBlank() || reference.isBlank()) {
-            showToast("أدخل الآية ومصدرها")
-            return
-        }
-        val list = _uiState.value.appState.reflections.toMutableList()
-        if (editId == null) {
-            list.add(
-                0,
-                ReflectionItem(
-                    id = "reflection-${UUID.randomUUID().toString().take(8)}",
-                    verse = verse.trim(),
-                    reference = reference.trim(),
-                    text = text.trim()
-                )
-            )
-        } else {
-            val idx = list.indexOfFirst { it.id == editId }
-            if (idx >= 0) {
-                list[idx] = list[idx].copy(verse = verse.trim(), reference = reference.trim(), text = text.trim())
-            }
-        }
-        updateAppState { it.copy(reflections = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(list) }
-    }
-
-    fun updateReflectionText(id: String, text: String) {
-        val list = _uiState.value.appState.reflections.map { if (it.id == id) it.copy(text = text) else it }
-        updateAppState { it.copy(reflections = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(list) }
-    }
-
-    fun featureReflection(id: String) {
-        val list = _uiState.value.appState.reflections.toMutableList()
-        val idx = list.indexOfFirst { it.id == id }
-        if (idx > 0) {
-            val chosen = list.removeAt(idx)
-            list.add(0, chosen)
-            updateAppState { it.copy(reflections = list) }
-            viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(list) }
-        }
-    }
-
-    fun deleteReflection(id: String) {
-        val list = _uiState.value.appState.reflections.filterNot { it.id == id }
-        updateAppState { it.copy(reflections = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(list) }
     }
 
     // ---- Daily Plan ----
@@ -574,10 +589,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Ideas ----
-    fun addIdeaNote(title: String, body: String) {
+    fun addIdeaNote(title: String, body: String): Boolean {
         if (title.isBlank()) {
             showToast("أدخل عنواناً للفكرة")
-            return
+            return false
         }
         val note = IdeaNote(
             id = "note-${UUID.randomUUID().toString().take(8)}",
@@ -588,6 +603,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val list = listOf(note) + _uiState.value.appState.ideaNotes
         updateAppState { it.copy(ideaNotes = list) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveIdeaNotes(list) }
+        return true
     }
 
     fun updateIdeaNote(id: String, title: String? = null, body: String? = null) {
@@ -675,7 +691,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val share = _uiState.value.appState.shares.firstOrNull { it.id == shareId }
             ?: return showToast("تعذر العثور على المشاركة.")
-        val destLabels = mapOf("ideas" to "مسودة الأفكار", "dua" to "الأدعية", "dhikr" to "المسبحة", "reflections" to "التأملات")
+        val destLabels = mapOf("ideas" to "مسودة الأفكار", "dua" to "الأدعية", "dhikr" to "المسبحة")
 
         val prevDest = share.savedTo
         if (prevDest != destination && prevDest in destLabels) {
@@ -741,20 +757,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 updateAppState { it.copy(dhikrCounters = counters) }
                 viewModelScope.launch(Dispatchers.IO) { repository.saveDhikrCounters(counters) }
             }
-            "reflections" -> {
-                val verse = fields["verse"]?.trim().orEmpty()
-                val ref = fields["reference"]?.trim().orEmpty()
-                if (verse.isBlank() || ref.isBlank()) return showToast("أدخل المقطع ومرجعه قبل الحفظ.")
-                val list = _uiState.value.appState.reflections.toMutableList()
-                val existingIdx = list.indexOfFirst { it.sourceShareId == shareId }
-                val entry = ReflectionItem(
-                    id = if (existingIdx >= 0) list[existingIdx].id else "reflection-${UUID.randomUUID().toString().take(8)}",
-                    verse = verse, reference = ref, text = fields["text"].orEmpty(), sourceShareId = shareId
-                )
-                if (existingIdx >= 0) list[existingIdx] = entry else list.add(0, entry)
-                updateAppState { it.copy(reflections = list) }
-                viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(list) }
-            }
         }
         val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = destination) else it }
         updateAppState { it.copy(shares = updatedShares) }
@@ -770,19 +772,28 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 viewModelScope.launch(Dispatchers.IO) { repository.saveIdeaNotes(next) }
             }
             "dua" -> {
-                val next = _uiState.value.appState.duaItems.filterNot { it.sourceShareId == shareId }
-                updateAppState { it.copy(duaItems = next) }
-                viewModelScope.launch(Dispatchers.IO) { repository.saveDuaItems(next) }
+                val removedIds = _uiState.value.appState.duaItems.filter { it.sourceShareId == shareId }.map { it.id }.toSet()
+                val next = _uiState.value.appState.duaItems.filterNot { it.id in removedIds }
+                val orphaned = _uiState.value.appState.reminders.filter { it.kind == "dua" && it.itemId in removedIds }
+                orphaned.forEach { ReminderScheduler.cancelReminder(context, it.id) }
+                val nextReminders = _uiState.value.appState.reminders.filterNot { it.kind == "dua" && it.itemId in removedIds }
+                updateAppState { it.copy(duaItems = next, reminders = nextReminders) }
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.saveDuaItems(next)
+                    if (orphaned.isNotEmpty()) repository.saveReminders(nextReminders)
+                }
             }
             "dhikr" -> {
-                val next = _uiState.value.appState.dhikrCounters.filterNot { it.sourceShareId == shareId }
-                updateAppState { it.copy(dhikrCounters = next) }
-                viewModelScope.launch(Dispatchers.IO) { repository.saveDhikrCounters(next) }
-            }
-            "reflections" -> {
-                val next = _uiState.value.appState.reflections.filterNot { it.sourceShareId == shareId }
-                updateAppState { it.copy(reflections = next) }
-                viewModelScope.launch(Dispatchers.IO) { repository.saveReflections(next) }
+                val removedIds = _uiState.value.appState.dhikrCounters.filter { it.sourceShareId == shareId }.map { it.id }.toSet()
+                val next = _uiState.value.appState.dhikrCounters.filterNot { it.id in removedIds }
+                val orphaned = _uiState.value.appState.reminders.filter { it.kind == "dhikr" && it.itemId in removedIds }
+                orphaned.forEach { ReminderScheduler.cancelReminder(context, it.id) }
+                val nextReminders = _uiState.value.appState.reminders.filterNot { it.kind == "dhikr" && it.itemId in removedIds }
+                updateAppState { it.copy(dhikrCounters = next, reminders = nextReminders) }
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.saveDhikrCounters(next)
+                    if (orphaned.isNotEmpty()) repository.saveReminders(nextReminders)
+                }
             }
         }
     }
@@ -794,14 +805,18 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addCustomHadith(text: String, narrator: String, category: String, sourcesText: String, grade: String) {
+    fun addCustomHadith(text: String, narrator: String, category: String, sourcesText: String, grade: String): Boolean {
         val cleanText = text.trim()
-        if (cleanText.isBlank()) return showToast("أدخل نص الحديث.")
+        if (cleanText.isBlank()) {
+            showToast("أدخل نص الحديث.")
+            return false
+        }
         val normalizedNew = ArabicFormatting.stripArabicDiacritics(cleanText)
         val bundled = _uiState.value.hadithCatalog.categories.flatMap { it.hadiths }
         val custom = _uiState.value.appState.hadithsCustom
         if ((bundled + custom).any { ArabicFormatting.stripArabicDiacritics(it.text) == normalizedNew }) {
-            return showToast("هذا الحديث مضاف مسبقًا في مجموعة الأحاديث.")
+            showToast("هذا الحديث مضاف مسبقًا في مجموعة الأحاديث.")
+            return false
         }
         val parsedSources = sourcesText.lines().mapNotNull { line ->
             val trimmed = line.trim()
@@ -824,14 +839,15 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         updateAppState { it.copy(hadithsCustom = next) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveHadithsCustom(next) }
         showToast("تم حفظ الحديث على هذا الجهاز.")
+        return true
     }
 
     // ---- Profile ----
-    fun saveProfile(updated: UserProfile) {
+    fun saveProfile(updated: UserProfile, toast: String? = "تم حفظ بطاقة التعريف.") {
         vibrate("success")
         updateAppState { it.copy(profile = updated) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveProfile(updated) }
-        showToast("تم حفظ بطاقة التعريف.")
+        if (!toast.isNullOrBlank()) showToast(toast)
     }
 
     fun setProfilePhotoFromUri(uri: Uri) {
@@ -855,16 +871,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("تعذرت معالجة الصورة المختارة.")
             } else {
                 val next = _uiState.value.appState.profile.copy(photo = encoded)
-                saveProfile(next)
-                showToast("تم تحديث الصورة الشخصية")
+                saveProfile(next, toast = "تم تحديث الصورة الشخصية")
             }
         }
     }
 
     fun removeProfilePhoto() {
         val next = _uiState.value.appState.profile.copy(photo = "")
-        saveProfile(next)
-        showToast("تمت إزالة الصورة الشخصية")
+        saveProfile(next, toast = "تمت إزالة الصورة الشخصية")
     }
 
     // ---- Reminders ----
@@ -966,7 +980,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun moveHomeSection(id: String, direction: Int) {
         val prefs = _uiState.value.appState.preferences
-        val selected = WirdRoute.entries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }.map { it.id }
+        val selected = WirdRoute.enabledEntries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }.map { it.id }
         val order = (prefs.homeOrder.filter { it in selected } + selected.filter { it !in prefs.homeOrder }).toMutableList()
         val idx = order.indexOf(id)
         val nextIdx = idx + direction

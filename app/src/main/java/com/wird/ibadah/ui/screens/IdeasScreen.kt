@@ -171,6 +171,7 @@ fun IdeasScreen(
     if (showAddDialog) {
         var title by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
+        var errorMsg by remember { mutableStateOf<String?>(null) }
         Dialog(onDismissRequest = { showAddDialog = false }) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -183,14 +184,18 @@ fun IdeasScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("مسودة جديدة", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                    WirdTextField(value = title, onValueChange = { title = it }, label = "العنوان", testTag = "idea_title_input")
+                    WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "العنوان", testTag = "idea_title_input")
                     WirdTextField(value = body, onValueChange = { body = it }, label = "نص الفكرة", singleLine = false, minLines = 3, testTag = "idea_body_input")
+                    errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         WirdAccentButton(
                             text = "حفظ",
                             onClick = {
-                                viewModel.addIdeaNote(title, body)
-                                showAddDialog = false
+                                if (title.isBlank()) {
+                                    errorMsg = "أدخل عنواناً للفكرة أولاً"
+                                } else if (viewModel.addIdeaNote(title, body)) {
+                                    showAddDialog = false
+                                }
                             },
                             modifier = Modifier.weight(1f).testTag("idea_save_button")
                         )

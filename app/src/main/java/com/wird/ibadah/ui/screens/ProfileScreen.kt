@@ -56,7 +56,6 @@ import androidx.compose.ui.window.Dialog
 import com.wird.ibadah.R
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
-import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.UserProfile
 import com.wird.ibadah.model.WirdRoute
@@ -96,8 +95,8 @@ fun ProfileScreen(
         } else null
     }
 
-    val earnedCount = remember(app) { AchievementEngine.generateAchievements(app).count { it.done } }
     val totalDhikr = app.dhikrCounters.sumOf { it.total.coerceAtLeast(0) }
+    val activeChallengesCount = app.challenges.count { !it.paused }
 
     LazyColumn(
         modifier = Modifier
@@ -215,54 +214,28 @@ fun ProfileScreen(
             }
         }
 
-        // Worship Summary Tiles
+        // Spiritual Worship Summary Tiles (2x2)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WirdStatTile(ArabicFormatting.number(totalDhikr), "التسبيحات", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(earnedCount), "الإنجازات", Modifier.weight(1f), highlightGold = true)
+                    WirdStatTile(ArabicFormatting.number(app.duaReadings.size), "قراءات الأدعية", Modifier.weight(1f), highlightGold = true)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(app.duaReadings.size), "قراءات الأدعية", Modifier.weight(1f))
                     WirdStatTile(ArabicFormatting.number(app.quranFavorites.size), "الآيات المفضلة", Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(app.challenges.size), "التحديات", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(app.reflections.size), "التأملات", Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(app.ideaNotes.size), "الأفكار", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(app.dailyPlan.tasks.size), "مهام اليومي", Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(app.hadithsCustom.size), "الأحاديث المضافة", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(app.shares.size), "المشاركات", Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(activeChallengesCount), "التحديات النشطة", Modifier.weight(1f))
                 }
             }
         }
 
-        // Focused Spiritual & Identity Accordions
+        // Focused Spiritual Accordion
         item {
             ProfileFieldGroup(
-                title = "الهوية والمكان",
-                fields = listOf(
-                    "الاسم" to profile.name,
-                    "الوصف" to profile.title,
-                    "المدينة" to profile.city,
-                    "البلد" to profile.country
-                )
-            )
-        }
-        item {
-            ProfileFieldGroup(
-                title = "الأوراد والنية والعهد",
+                title = "أورادي القرآنية والذكر",
                 fields = listOf(
                     "خطة القرآن" to profile.quranPlan,
                     "السورة المفضلة" to profile.favoriteSurah,
-                    "الذكر الأقرب" to profile.preferredDhikr,
-                    "هدفي في وِرد" to profile.appGoal,
-                    "النية" to profile.intention,
-                    "العهد والالتزام" to profile.commitment
+                    "الذكر الأقرب" to profile.preferredDhikr
                 )
             )
         }
@@ -367,10 +340,7 @@ private fun ProfileEditDialog(
                 }
                 WirdTextField(draft.quranPlan, { draft = draft.copy(quranPlan = it) }, "خطة القرآن")
                 WirdTextField(draft.favoriteSurah, { draft = draft.copy(favoriteSurah = it) }, "السورة المفضلة")
-                WirdTextField(draft.preferredDhikr, { draft = draft.copy(preferredDhikr = it) }, "الذكر المفضل")
-                WirdTextField(draft.appGoal, { draft = draft.copy(appGoal = it) }, "هدفي في وِرد")
-                WirdTextField(draft.intention, { draft = draft.copy(intention = it) }, "النية")
-                WirdTextField(draft.commitment, { draft = draft.copy(commitment = it) }, "العهد والالتزام")
+                WirdTextField(draft.preferredDhikr, { draft = draft.copy(preferredDhikr = it) }, "الذكر الأقرب")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ البطاقة",

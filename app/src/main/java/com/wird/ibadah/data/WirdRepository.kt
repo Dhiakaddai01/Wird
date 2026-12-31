@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.wird.ibadah.domain.ThematicVerses
 import com.wird.ibadah.model.AppPreferences
 import com.wird.ibadah.model.AppState
 import com.wird.ibadah.model.ChallengeItem
@@ -17,11 +16,9 @@ import com.wird.ibadah.model.HadithCatalog
 import com.wird.ibadah.model.HadithItem
 import com.wird.ibadah.model.IdeaNote
 import com.wird.ibadah.model.QuranFavorite
-import com.wird.ibadah.model.ReflectionItem
 import com.wird.ibadah.model.ReminderItem
 import com.wird.ibadah.model.ShareItem
 import com.wird.ibadah.model.SharedAttachment
-import com.wird.ibadah.model.ThematicVerseGroup
 import com.wird.ibadah.model.UserProfile
 import com.wird.ibadah.model.WirdRoute
 import kotlinx.serialization.KSerializer
@@ -56,10 +53,12 @@ class WirdRepository(private val context: Context) {
         dataDir.mkdirs()
         sharedMediaDir.mkdirs()
         settingsDir.mkdirs()
-        // Clean up any leftover data directories from removed sections
+        // Clean up any leftover data directories from removed sections and old broad Quran cache
         runCatching { File(dataDir, "ai").deleteRecursively() }
         runCatching { File(dataDir, "private-worship").deleteRecursively() }
         runCatching { File(dataDir, "calendar").deleteRecursively() }
+        runCatching { File(dataDir, "reflections").deleteRecursively() }
+        runCatching { File(dataDir, "quran/thematic-cache.json").delete() }
         runCatching { File(settingsDir, "google-key.json").delete() }
         runCatching { File(settingsDir, "openrouter-key.json").delete() }
     }
@@ -88,7 +87,7 @@ class WirdRepository(private val context: Context) {
     }
 
     private fun sanitizePreferences(raw: AppPreferences): AppPreferences {
-        val validIds = WirdRoute.entries
+        val validIds = WirdRoute.enabledEntries
             .filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS }
             .map { it.id }
             .toSet()
@@ -118,7 +117,6 @@ class WirdRepository(private val context: Context) {
             duaFavorites = readJsonFile("dua/favorites", ListSerializer(String.serializer()), emptyList()),
             duaReadings = readJsonFile("dua/readings", ListSerializer(DuaReading.serializer()), emptyList()),
             challenges = readJsonFile("challenges/active", ListSerializer(ChallengeItem.serializer()), emptyList()),
-            reflections = readJsonFile("reflections/reflections", ListSerializer(ReflectionItem.serializer()), emptyList()),
             achievementBadges = readJsonFile("achievements/badges", ListSerializer(String.serializer()), emptyList()),
             hadithsCustom = readJsonFile("hadiths/custom", ListSerializer(HadithItem.serializer()), emptyList()),
             ideaNotes = readJsonFile("ideas/notes", ListSerializer(IdeaNote.serializer()), emptyList()),
@@ -151,9 +149,6 @@ class WirdRepository(private val context: Context) {
 
     fun saveChallenges(list: List<ChallengeItem>) =
         writeJsonFile("challenges/active", ListSerializer(ChallengeItem.serializer()), list)
-
-    fun saveReflections(list: List<ReflectionItem>) =
-        writeJsonFile("reflections/reflections", ListSerializer(ReflectionItem.serializer()), list)
 
     fun saveAchievementBadges(list: List<String>) =
         writeJsonFile("achievements/badges", ListSerializer(String.serializer()), list)
@@ -190,24 +185,6 @@ class WirdRepository(private val context: Context) {
         } catch (_: Exception) {
             HadithCatalog()
         }
-    }
-
-    // ---- Thematic Verses Cache ----
-    fun loadCachedThematicVerses(): List<ThematicVerseGroup>? = synchronized(lock) {
-        val file = File(dataDir, "quran/thematic-cache.json")
-        if (!file.exists()) return null
-        return try {
-            val groups = json.decodeFromString(ListSerializer(ThematicVerseGroup.serializer()), file.readText(Charsets.UTF_8))
-            if (groups.sumOf { it.verses.size } >= 300) groups else ThematicVerses.embeddedGroups
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    fun saveCachedThematicVerses(groups: List<ThematicVerseGroup>) = synchronized(lock) {
-        val file = File(dataDir, "quran/thematic-cache.json")
-        file.parentFile?.mkdirs()
-        file.writeText(json.encodeToString(ListSerializer(ThematicVerseGroup.serializer()), groups), Charsets.UTF_8)
     }
 
     // ---- Shared Media & Android Share Intent Ingestion ----

@@ -92,7 +92,6 @@ import com.wird.ibadah.model.ChallengeItem
 import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
-import com.wird.ibadah.model.ReflectionItem
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.AllSectionsPickerDialog
 import com.wird.ibadah.ui.components.ChallengeEditDialog
@@ -100,7 +99,6 @@ import com.wird.ibadah.ui.components.DailyTaskEditDialog
 import com.wird.ibadah.ui.components.DhikrEditDialog
 import com.wird.ibadah.ui.components.DuaEditDialog
 import com.wird.ibadah.ui.components.IslamicStarMedallion
-import com.wird.ibadah.ui.components.ReflectionEditDialog
 import com.wird.ibadah.ui.components.WirdContextMenuSheet
 import com.wird.ibadah.ui.components.WirdReminderDialog
 import com.wird.ibadah.ui.components.glyphIcon
@@ -115,7 +113,6 @@ import com.wird.ibadah.ui.screens.HomeScreen
 import com.wird.ibadah.ui.screens.IdeasScreen
 import com.wird.ibadah.ui.screens.ProfileScreen
 import com.wird.ibadah.ui.screens.QuranFavoritesScreen
-import com.wird.ibadah.ui.screens.ReflectionsScreen
 import com.wird.ibadah.ui.screens.SettingsScreen
 import com.wird.ibadah.ui.screens.SharesScreen
 import com.wird.ibadah.ui.theme.AmiriFontFamily
@@ -145,7 +142,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
             var editingDhikr by remember { mutableStateOf<DhikrCounter?>(null) }
             var editingDua by remember { mutableStateOf<DuaItem?>(null) }
             var editingChallenge by remember { mutableStateOf<ChallengeItem?>(null) }
-            var editingReflection by remember { mutableStateOf<ReflectionItem?>(null) }
             var editingDailyTask by remember { mutableStateOf<DailyTask?>(null) }
 
             val initialPrimaryIndex = PRIMARY_SWIPE_ROUTES.indexOf(state.currentRoute).coerceAtLeast(0)
@@ -453,7 +449,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                     onEditDhikr = { editingDhikr = it },
                     onEditDua = { editingDua = it },
                     onEditChallenge = { editingChallenge = it },
-                    onEditReflection = { editingReflection = it },
                     onEditDailyTask = { editingDailyTask = it },
                     onDismiss = { viewModel.dismissContextMenu() }
                 )
@@ -491,15 +486,17 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
             editingChallenge?.let { item ->
                 ChallengeEditDialog(
                     initial = item,
-                    onSave = { t, d -> viewModel.addOrEditChallenge(t, d, editId = item.id) },
+                    onSave = { title, duration, frequency, category, targetPerPeriod ->
+                        viewModel.addOrEditChallenge(
+                            title = title,
+                            duration = duration,
+                            frequency = frequency,
+                            category = category,
+                            targetPerPeriod = targetPerPeriod,
+                            editId = item.id
+                        )
+                    },
                     onDismiss = { editingChallenge = null }
-                )
-            }
-            editingReflection?.let { item ->
-                ReflectionEditDialog(
-                    initial = item,
-                    onSave = { v, r, tx -> viewModel.addOrEditReflection(v, r, tx, editId = item.id) },
-                    onDismiss = { editingReflection = null }
                 )
             }
             editingDailyTask?.let { item ->
@@ -988,7 +985,7 @@ private fun WirdSidebar(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(WirdRoute.entries) { route ->
+                items(WirdRoute.enabledEntries) { route ->
                     val active = route == state.currentRoute
                     Surface(
                         modifier = Modifier
@@ -1035,10 +1032,9 @@ private fun WirdSecondaryRouteHost(
 ) {
     when (route) {
         WirdRoute.CHALLENGES -> ChallengesScreen(state, viewModel)
-        WirdRoute.REFLECTIONS -> ReflectionsScreen(state, viewModel)
-        WirdRoute.ACHIEVEMENTS -> AchievementsScreen(state, viewModel)
+        WirdRoute.ACHIEVEMENTS -> if (route.isEnabled) AchievementsScreen(state, viewModel) else HomeScreen(state, viewModel)
         WirdRoute.QURAN_FAVORITES -> QuranFavoritesScreen(state, viewModel)
-        WirdRoute.DAILY_PLAN -> DailyPlanScreen(state, viewModel)
+        WirdRoute.DAILY_PLAN -> if (route.isEnabled) DailyPlanScreen(state, viewModel) else HomeScreen(state, viewModel)
         WirdRoute.IDEAS -> IdeasScreen(state, viewModel)
         WirdRoute.SHARES -> SharesScreen(state, viewModel)
         WirdRoute.HADITHS -> HadithsScreen(state, viewModel)

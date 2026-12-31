@@ -99,10 +99,12 @@ private fun ShareItemCard(
         "shares" to "مشاركاتي فقط",
         "ideas" to "مسودة الأفكار",
         "dua" to "الأدعية",
-        "dhikr" to "المسبحة",
-        "reflections" to "التأملات"
+        "dhikr" to "المسبحة"
     )
-    var destination by remember(share.id, share.savedTo) { mutableStateOf(share.savedTo.ifBlank { "shares" }) }
+    val allowedDestinations = remember { destOptions.map { it.first }.toSet() }
+    var destination by remember(share.id, share.savedTo) {
+        mutableStateOf(share.savedTo.takeIf { it in allowedDestinations } ?: "shares")
+    }
     val combinedBody = remember(share) {
         listOf(share.text, share.url).filter { it.isNotBlank() }.joinToString("\n")
     }
@@ -212,10 +214,6 @@ private fun ShareItemCard(
                 WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = "اسم الذكر")
                 WirdTextField(value = fGoal, onValueChange = { fGoal = it.filter(Char::isDigit) }, label = "الهدف اليومي")
             }
-            "reflections" -> {
-                WirdTextField(value = fBody, onValueChange = { fBody = it }, label = "الآية أو المقطع", singleLine = false, minLines = 2)
-                WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = "المرجع")
-            }
         }
 
         WirdAccentButton(
@@ -225,7 +223,6 @@ private fun ShareItemCard(
                     "ideas" -> mapOf("title" to fTitle, "body" to fBody)
                     "dua" -> mapOf("title" to fTitle, "category" to fCategory, "text" to fBody, "source" to fSource)
                     "dhikr" -> mapOf("name" to fTitle, "goal" to fGoal)
-                    "reflections" -> mapOf("verse" to fBody, "reference" to fTitle, "text" to "")
                     else -> emptyMap()
                 }
                 viewModel.saveShareToSection(share.id, destination, map)

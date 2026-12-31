@@ -111,7 +111,7 @@ fun ProfileScreen(
                 imageRes = R.drawable.section_profile_courtyard,
                 eyebrow = "الهوية والمسيرة",
                 title = "بطاقة المسلم",
-                subtitle = "بطاقتك الشخصية وقيمك وأورادك اليومية في مكان واحد.",
+                subtitle = "بطاقتك الشخصية وأورادك اليومية في مكان واحد.",
                 creditLabel = "Wikimedia Commons — Courtyard",
                 creditUrl = "https://commons.wikimedia.org/wiki/Category:Islamic_courtyards",
                 trailingAction = {
@@ -215,7 +215,7 @@ fun ProfileScreen(
             }
         }
 
-        // 11 Stat Tiles
+        // Worship Summary Tiles
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,13 +236,12 @@ fun ProfileScreen(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WirdStatTile(ArabicFormatting.number(app.nightSessions.size), "العبادات الليلية", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(state.privateStats.days), "أيام السجل السري", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.formatDurationMinutes(state.privateStats.elapsedSeconds), "وقت العبادة", Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(app.shares.size), "المشاركات", Modifier.weight(1f))
                 }
             }
         }
 
-        // Expandable Metadata Accordions
+        // Focused Spiritual & Identity Accordions
         item {
             ProfileFieldGroup(
                 title = "الهوية والمكان",
@@ -250,51 +249,20 @@ fun ProfileScreen(
                     "الاسم" to profile.name,
                     "الوصف" to profile.title,
                     "المدينة" to profile.city,
-                    "البلد" to profile.country,
-                    "المنطقة الزمنية" to profile.zone,
-                    "التركيز الحالي" to profile.focus
+                    "البلد" to profile.country
                 )
             )
         }
         item {
             ProfileFieldGroup(
-                title = "الأوراد والقرآن",
+                title = "الأوراد والنية والعهد",
                 fields = listOf(
                     "خطة القرآن" to profile.quranPlan,
                     "السورة المفضلة" to profile.favoriteSurah,
                     "الذكر الأقرب" to profile.preferredDhikr,
-                    "القسم المفضل" to profile.favoriteSection,
-                    "هدفي في وِرد" to profile.appGoal
-                )
-            )
-        }
-        item {
-            ProfileFieldGroup(
-                title = "الحياة والعمل والقيم",
-                fields = listOf(
-                    "العمل / المهنة" to profile.occupation,
-                    "التعليم" to profile.education,
-                    "الدور الأسري" to profile.familyRole,
-                    "الصحة" to profile.healthFocus,
-                    "التعلم" to profile.learningFocus,
-                    "هدف الحياة" to profile.lifeGoal,
-                    "نقاط القوة" to profile.strengths,
-                    "القيم" to profile.values,
-                    "المشروع الشخصي" to profile.personalProject,
-                    "الروتين اليومي" to profile.dailyRoutine
-                )
-            )
-        }
-        item {
-            ProfileFieldGroup(
-                title = "الالتزام والهدوء والامتنان",
-                fields = listOf(
-                    "عهد والتزام" to profile.commitment,
-                    "مساحة الصمت" to profile.silence,
-                    "المراجعة والمحاسبة" to profile.review,
-                    "السكينة" to profile.calm,
+                    "هدفي في وِرد" to profile.appGoal,
                     "النية" to profile.intention,
-                    "الامتنان" to profile.gratitude
+                    "العهد والالتزام" to profile.commitment
                 )
             )
         }
@@ -397,27 +365,12 @@ private fun ProfileEditDialog(
                     WirdTextField(draft.city, { draft = draft.copy(city = it) }, "المدينة", modifier = Modifier.weight(1f))
                     WirdTextField(draft.country, { draft = draft.copy(country = it) }, "البلد", modifier = Modifier.weight(1f))
                 }
-                WirdTextField(draft.focus, { draft = draft.copy(focus = it) }, "التركيز الحالي")
                 WirdTextField(draft.quranPlan, { draft = draft.copy(quranPlan = it) }, "خطة القرآن")
                 WirdTextField(draft.favoriteSurah, { draft = draft.copy(favoriteSurah = it) }, "السورة المفضلة")
                 WirdTextField(draft.preferredDhikr, { draft = draft.copy(preferredDhikr = it) }, "الذكر المفضل")
                 WirdTextField(draft.appGoal, { draft = draft.copy(appGoal = it) }, "هدفي في وِرد")
-                WirdTextField(draft.occupation, { draft = draft.copy(occupation = it) }, "العمل / المهنة")
-                WirdTextField(draft.education, { draft = draft.copy(education = it) }, "التعليم")
-                WirdTextField(draft.familyRole, { draft = draft.copy(familyRole = it) }, "الدور الأسري")
-                WirdTextField(draft.healthFocus, { draft = draft.copy(healthFocus = it) }, "التركيز الصحي")
-                WirdTextField(draft.learningFocus, { draft = draft.copy(learningFocus = it) }, "التركيز العلمي")
-                WirdTextField(draft.lifeGoal, { draft = draft.copy(lifeGoal = it) }, "هدف الحياة")
-                WirdTextField(draft.strengths, { draft = draft.copy(strengths = it) }, "نقاط القوة")
-                WirdTextField(draft.values, { draft = draft.copy(values = it) }, "القيم")
-                WirdTextField(draft.personalProject, { draft = draft.copy(personalProject = it) }, "المشروع الشخصي")
-                WirdTextField(draft.dailyRoutine, { draft = draft.copy(dailyRoutine = it) }, "الروتين اليومي")
-                WirdTextField(draft.commitment, { draft = draft.copy(commitment = it) }, "الالتزام")
-                WirdTextField(draft.silence, { draft = draft.copy(silence = it) }, "مساحة الصمت")
-                WirdTextField(draft.review, { draft = draft.copy(review = it) }, "المراجعة")
-                WirdTextField(draft.calm, { draft = draft.copy(calm = it) }, "السكينة")
                 WirdTextField(draft.intention, { draft = draft.copy(intention = it) }, "النية")
-                WirdTextField(draft.gratitude, { draft = draft.copy(gratitude = it) }, "الامتنان")
+                WirdTextField(draft.commitment, { draft = draft.copy(commitment = it) }, "العهد والالتزام")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
                         text = "حفظ البطاقة",

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -51,7 +52,6 @@ import com.wird.ibadah.domain.NightWorshipLogic
 import com.wird.ibadah.model.NightActivity
 import com.wird.ibadah.model.NightSession
 import com.wird.ibadah.ui.components.WirdAccentButton
-import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
 import com.wird.ibadah.ui.components.WirdGlassCard
 import com.wird.ibadah.ui.components.WirdSectionHeader
@@ -61,6 +61,20 @@ import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.LocalWirdColors
 import java.time.Instant
 
+private val prayerCityPresets = listOf(
+    Triple("مكة المكرمة", "Mecca", "Saudi Arabia"),
+    Triple("المدينة المنورة", "Medina", "Saudi Arabia"),
+    Triple("الرياض", "Riyadh", "Saudi Arabia"),
+    Triple("القاهرة", "Cairo", "Egypt"),
+    Triple("الجزائر", "Algiers", "Algeria"),
+    Triple("تندوف", "Tindouf", "Algeria")
+)
+
+private fun cityDisplayLabel(city: String): String {
+    return prayerCityPresets.firstOrNull { it.second.equals(city.trim(), ignoreCase = true) }?.first
+        ?: city.ifBlank { "مكة المكرمة" }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PrivateWorshipScreen(
@@ -69,6 +83,8 @@ fun PrivateWorshipScreen(
 ) {
     val colors = LocalWirdColors.current
     val pw = state.privateWorship
+    val prefs = state.appState.preferences
+    val cityLabel = cityDisplayLabel(prefs.prayerCity)
     val nowInstant = Instant.ofEpochMilli(pw.nowEpochMillis)
     val sessions = state.appState.nightSessions
     val activeSession = sessions.firstOrNull { it.status == "active" }
@@ -78,6 +94,9 @@ fun PrivateWorshipScreen(
     var witrRakahs by remember { mutableStateOf(1) }
     var customActivityName by remember { mutableStateOf("") }
     var archiveExpanded by remember { mutableStateOf(false) }
+    var locationEditorExpanded by remember { mutableStateOf(false) }
+    var cityInput by remember(prefs.prayerCity) { mutableStateOf(prefs.prayerCity) }
+    var countryInput by remember(prefs.prayerCountry) { mutableStateOf(prefs.prayerCountry) }
 
     LaunchedEffect(Unit) {
         if (pw.nightWindow == null && !pw.loading) {
@@ -94,7 +113,7 @@ fun PrivateWorshipScreen(
     ) {
         item {
             WirdSectionHeader(
-                eyebrow = "خلوة الليل · تندوف",
+                eyebrow = "خلوة الليل · $cityLabel",
                 title = "العبادات السرية"
             ) {
                 WirdSoftButton(
@@ -106,7 +125,7 @@ fun PrivateWorshipScreen(
             }
         }
 
-        // Window / Prayer Schedule Card
+        // Window / Prayer Schedule Card + City Selector
         item {
             WirdGlassCard(goldBorder = true) {
                 Row(
@@ -114,9 +133,55 @@ fun PrivateWorshipScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("نافذة العشاء والفجر", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                    IconButton(onClick = { viewModel.refreshNightSchedules() }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "تحديث المواقيت", tint = colors.gold)
+                    Text("نافذة العشاء والفجر · $cityLabel", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                    Row {
+                        IconButton(onClick = { locationEditorExpanded = !locationEditorExpanded }) {
+                            Icon(Icons.Outlined.LocationOn, contentDescription = "تغيير المدينة", tint = colors.accent)
+                        }
+                        IconButton(onClick = { viewModel.refreshNightSchedules() }) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "تحديث المواقيت", tint = colors.gold)
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = locationEditorExpanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            prayerCityPresets.forEach { (label, city, country) ->
+                                WirdFilterChip(
+                                    label = label,
+                                    selected = prefs.prayerCity.equals(city, ignoreCase = true),
+                                    onClick = {
+                                        cityInput = city
+                                        countryInput = country
+                                        viewModel.updatePrayerLocation(city, country)
+                                        locationEditorExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WirdTextField(
+                                value = cityInput,
+                                onValueChange = { cityInput = it },
+                                label = "المدينة (بالإنجليزية)",
+                                modifier = Modifier.weight(1f)
+                            )
+                            WirdTextField(
+                                value = countryInput,
+                                onValueChange = { countryInput = it },
+                                label = "البلد (بالإنجليزية)",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        WirdAccentButton(
+                            text = "حفظ المدينة وتحديث المواقيت",
+                            onClick = {
+                                viewModel.updatePrayerLocation(cityInput, countryInput)
+                                locationEditorExpanded = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -127,7 +192,7 @@ fun PrivateWorshipScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircularProgressIndicator(modifier = Modifier.padding(4.dp), color = colors.gold)
-                            Text("جارٍ تحميل مواقيت تندوف...", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+                            Text("جارٍ تحميل مواقيت $cityLabel...", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                         }
                     }
                     pw.error.isNotBlank() -> {

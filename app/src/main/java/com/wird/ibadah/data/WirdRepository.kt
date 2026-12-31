@@ -5,9 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.ThematicVerses
-import com.wird.ibadah.model.AiActivityEntry
 import com.wird.ibadah.model.AiAgent
 import com.wird.ibadah.model.AiChat
 import com.wird.ibadah.model.AppPreferences
@@ -23,15 +21,12 @@ import com.wird.ibadah.model.HadithItem
 import com.wird.ibadah.model.IdeaNote
 import com.wird.ibadah.model.NightSession
 import com.wird.ibadah.model.PrayerSchedule
-import com.wird.ibadah.model.PrivateDayRecord
-import com.wird.ibadah.model.PrivateWorshipStats
 import com.wird.ibadah.model.QuranFavorite
 import com.wird.ibadah.model.ReflectionItem
 import com.wird.ibadah.model.ReminderItem
 import com.wird.ibadah.model.ShareItem
 import com.wird.ibadah.model.SharedAttachment
 import com.wird.ibadah.model.ThematicVerseGroup
-import com.wird.ibadah.model.UsageRecords
 import com.wird.ibadah.model.UserProfile
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -42,6 +37,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -92,10 +88,7 @@ class WirdRepository(private val context: Context) {
             "shares/items",
             "daily-plan/plan",
             "private-worship/night-sessions",
-            "private-worship/days",
             "profile/user_stats",
-            "usage/records",
-            "ai/activity",
             "settings/preferences"
         )
     }
@@ -118,7 +111,7 @@ class WirdRepository(private val context: Context) {
         }
     }
 
-    private fun <T> writeJsonFile(relPath: String, serializer: KSerializer<T>, value: T, recordAudit: Boolean = true) {
+    private fun <T> writeJsonFile(relPath: String, serializer: KSerializer<T>, value: T) {
         synchronized(lock) {
             val file = File(dataDir, "$relPath.json")
             file.parentFile?.mkdirs()
@@ -127,9 +120,6 @@ class WirdRepository(private val context: Context) {
             if (!temp.renameTo(file)) {
                 temp.copyTo(file, overwrite = true)
                 temp.delete()
-            }
-            if (recordAudit && relPath != "ai/activity") {
-                appendAiActivity("data_changed", relPath, "")
             }
         }
     }
@@ -153,9 +143,7 @@ class WirdRepository(private val context: Context) {
             dailyPlan = readJsonFile("daily-plan/plan", DailyPlan.serializer(), DailyPlan()),
             nightSessions = readJsonFile("private-worship/night-sessions", ListSerializer(NightSession.serializer()), emptyList()),
             profile = readJsonFile("profile/user_stats", UserProfile.serializer(), UserProfile()),
-            usageRecords = readJsonFile("usage/records", UsageRecords.serializer(), UsageRecords()),
             aiChats = readJsonFile("ai/chats", ListSerializer(AiChat.serializer()), emptyList()),
-            aiActivity = readJsonFile("ai/activity", ListSerializer(AiActivityEntry.serializer()), emptyList()),
             reminders = readJsonFile("notifications/reminders", ListSerializer(ReminderItem.serializer()), emptyList()),
             preferences = readJsonFile("settings/preferences", AppPreferences.serializer(), AppPreferences())
         )
@@ -212,9 +200,6 @@ class WirdRepository(private val context: Context) {
     fun saveProfile(profile: UserProfile) =
         writeJsonFile("profile/user_stats", UserProfile.serializer(), profile)
 
-    fun saveUsageRecords(records: UsageRecords) =
-        writeJsonFile("usage/records", UsageRecords.serializer(), records, recordAudit = false)
-
     fun saveAiChats(chats: List<AiChat>) =
         writeJsonFile("ai/chats", ListSerializer(AiChat.serializer()), chats)
 
@@ -223,22 +208,6 @@ class WirdRepository(private val context: Context) {
 
     fun savePreferences(preferences: AppPreferences) =
         writeJsonFile("settings/preferences", AppPreferences.serializer(), preferences)
-
-    fun appendAiActivity(event: String, resource: String = "", detail: String = "", source: String = "application"): List<AiActivityEntry> =
-        synchronized(lock) {
-            val current = readJsonFile("ai/activity", ListSerializer(AiActivityEntry.serializer()), emptyList())
-            val entry = AiActivityEntry(
-                id = UUID.randomUUID().toString().replace("-", ""),
-                at = Instant.now().toString(),
-                event = event.take(60),
-                resource = resource.take(120),
-                source = source,
-                detail = detail.take(160)
-            )
-            val updated = (current + entry).takeLast(2000)
-            writeJsonFile("ai/activity", ListSerializer(AiActivityEntry.serializer()), updated, recordAudit = false)
-            updated
-        }
 
     // ---- Bundled Hadiths ----
     fun loadBundledHadiths(): HadithCatalog {
@@ -268,49 +237,7 @@ class WirdRepository(private val context: Context) {
         file.writeText(json.encodeToString(ListSerializer(ThematicVerseGroup.serializer()), groups), Charsets.UTF_8)
     }
 
-    // ---- Private Worship Day Records & Prayer Schedule Cache ----
-    fun loadPrivateDayRecord(dateKey: String): PrivateDayRecord = synchronized(lock) {
-        val file = File(privateWorshipDir, "$dateKey.json")
-        if (!file.exists()) return PrivateDayRecord(date = dateKey)
-        return try {
-            json.decodeFromString(PrivateDayRecord.serializer(), file.readText(Charsets.UTF_8))
-        } catch (_: Exception) {
-            PrivateDayRecord(date = dateKey)
-        }
-    }
-
-    fun savePrivateDayRecord(record: PrivateDayRecord) = synchronized(lock) {
-        val updated = record.copy(updatedAt = Instant.now().toString())
-        val file = File(privateWorshipDir, "${record.date}.json")
-        file.writeText(json.encodeToString(PrivateDayRecord.serializer(), updated), Charsets.UTF_8)
-        appendAiActivity("data_changed", "private-worship/days", record.date)
-    }
-
-    fun loadAllPrivateDayRecords(): Map<String, PrivateDayRecord> = synchronized(lock) {
-        val files = privateWorshipDir.listFiles { f -> f.name.matches(Regex("\\d{4}-\\d{2}-\\d{2}\\.json")) }
-            ?: return emptyMap()
-        val result = linkedMapOf<String, PrivateDayRecord>()
-        for (file in files.sortedByDescending { it.name }) {
-            val key = file.nameWithoutExtension
-            runCatching {
-                result[key] = json.decodeFromString(PrivateDayRecord.serializer(), file.readText(Charsets.UTF_8))
-            }
-        }
-        result
-    }
-
-    fun computePrivateStats(): PrivateWorshipStats {
-        val records = loadAllPrivateDayRecords().values
-        val days = records.count { it.entries.isNotEmpty() }
-        val allEntries = records.flatMap { it.entries }
-        return PrivateWorshipStats(
-            days = days,
-            activities = allEntries.size,
-            repetitions = allEntries.sumOf { it.repetitions.coerceAtLeast(0) },
-            elapsedSeconds = allEntries.sumOf { it.elapsedSeconds.coerceAtLeast(0L) }
-        )
-    }
-
+    // ---- Prayer Schedule Cache ----
     fun loadPrayerScheduleCache(): MutableMap<String, PrayerSchedule> = synchronized(lock) {
         val file = File(privateWorshipDir, "prayer-times-cache.json")
         if (!file.exists()) return mutableMapOf()
@@ -344,13 +271,11 @@ class WirdRepository(private val context: Context) {
         file.parentFile?.mkdirs()
         val obj = JsonObject(mapOf("key" to JsonPrimitive(key.trim())))
         file.writeText(json.encodeToString(JsonObject.serializer(), obj), Charsets.UTF_8)
-        appendAiActivity("provider_key_saved", "ai/$provider", "")
     }
 
     fun deleteAiKey(provider: String) = synchronized(lock) {
         val file = File(settingsDir, "$provider-key.json")
         if (file.exists()) file.delete()
-        appendAiActivity("provider_key_deleted", "ai/$provider", "")
     }
 
     fun defaultAiAgent(): AiAgent {
@@ -359,12 +284,9 @@ class WirdRepository(private val context: Context) {
             name = "مساعد وِرد",
             provider = "google",
             model = DEFAULT_GEMINI_MODEL,
-            role = "data",
-            goal = "ساعد المستخدم في فهم وتنظيم بيانات تطبيق وِرد، ونفّذ التغييرات المطلوبة بعد موافقته.",
-            temperature = 0.2,
-            maxOutputTokens = 4096,
+            goal = "ساعد المستخدم في فهم وتنظيم أذكاره وأدعيته وخطته اليومية، ونفّذ التغييرات المطلوبة بعد موافقته.",
             readResources = allAgentResources,
-            writeResources = allAgentResources.filter { it != "ai/activity" }
+            writeResources = allAgentResources
         )
     }
 
@@ -384,20 +306,11 @@ class WirdRepository(private val context: Context) {
         val file = File(aiDir, "agents.json")
         file.parentFile?.mkdirs()
         file.writeText(json.encodeToString(ListSerializer(AiAgent.serializer()), clean), Charsets.UTF_8)
-        appendAiActivity("agents_updated", "ai/agents", "${clean.size} وكلاء")
     }
 
     fun readResourceAsJsonString(resource: String): String = synchronized(lock) {
-        return when (resource) {
-            "private-worship/days" -> json.encodeToString(
-                MapSerializer(String.serializer(), PrivateDayRecord.serializer()),
-                loadAllPrivateDayRecords()
-            )
-            else -> {
-                val file = File(dataDir, "$resource.json")
-                if (file.exists()) file.readText(Charsets.UTF_8) else "{}"
-            }
-        }
+        val file = File(dataDir, "$resource.json")
+        return if (file.exists()) file.readText(Charsets.UTF_8) else "{}"
     }
 
     fun applyResourceJsonUpdate(resource: String, valueJson: String): Boolean = synchronized(lock) {
@@ -420,16 +333,11 @@ class WirdRepository(private val context: Context) {
                 "daily-plan/plan" -> saveDailyPlan(json.decodeFromString(DailyPlan.serializer(), valueJson))
                 "private-worship/night-sessions" -> saveNightSessions(json.decodeFromString(ListSerializer(NightSession.serializer()), valueJson))
                 "profile/user_stats" -> saveProfile(json.decodeFromString(UserProfile.serializer(), valueJson))
-                "usage/records" -> saveUsageRecords(json.decodeFromString(UsageRecords.serializer(), valueJson))
                 "notifications/reminders" -> saveReminders(json.decodeFromString(ListSerializer(ReminderItem.serializer()), valueJson))
                 "settings/preferences" -> savePreferences(json.decodeFromString(AppPreferences.serializer(), valueJson))
-                "private-worship/days" -> {
-                    val map = json.decodeFromString(MapSerializer(String.serializer(), PrivateDayRecord.serializer()), valueJson)
-                    for ((_, rec) in map) savePrivateDayRecord(rec)
-                }
+                "ai/chats" -> saveAiChats(json.decodeFromString(ListSerializer(AiChat.serializer()), valueJson))
                 else -> return false
             }
-            appendAiActivity("assistant_change_approved", resource, "", source = "assistant")
             true
         } catch (_: Exception) {
             false
@@ -533,30 +441,16 @@ class WirdRepository(private val context: Context) {
         return SharedAttachment(id = id, name = displayName, mimeType = mime, size = bytes.size.toLong())
     }
 
-    // ---- JSON & ZIP Backup Export / Import (100% compatible with ibadah/app.py) ----
+    // ---- Backup Export & Auto-Detect Import ----
     private fun buildBackupMap(): Map<String, JsonElement> {
         val map = linkedMapOf<String, JsonElement>()
-        val resourceFiles = listOf(
-            "dhikr/counters", "dhikr/archivedTotal", "dhikr/dailyTotals",
-            "dua/items", "dua/favorites", "dua/readings",
-            "challenges/active", "notifications/reminders",
-            "quran/favorites", "reflections/reflections",
-            "achievements/badges", "hadiths/custom",
-            "calendar/events", "ideas/notes", "shares/items",
-            "daily-plan/plan", "private-worship/night-sessions",
-            "profile/user_stats", "usage/records", "ai/chats",
-            "ai/activity", "settings/preferences"
-        )
+        val resourceFiles = allAgentResources + "ai/chats"
         for (res in resourceFiles) {
             val file = File(dataDir, "$res.json")
             if (file.exists()) {
                 runCatching { map[res] = json.parseToJsonElement(file.readText(Charsets.UTF_8)) }
             }
         }
-        val daysMap = loadAllPrivateDayRecords().mapValues { (_, rec) ->
-            json.encodeToJsonElement(PrivateDayRecord.serializer(), rec)
-        }
-        map["private-worship/days"] = JsonObject(daysMap)
         return map
     }
 
@@ -580,7 +474,7 @@ class WirdRepository(private val context: Context) {
             val manifest = JsonObject(
                 mapOf(
                     "application" to JsonPrimitive("Wird"),
-                    "formatVersion" to JsonPrimitive(2),
+                    "formatVersion" to JsonPrimitive(3),
                     "createdAt" to JsonPrimitive(Instant.now().toString())
                 )
             )
@@ -593,6 +487,15 @@ class WirdRepository(private val context: Context) {
                 zos.write(file.readBytes())
                 zos.closeEntry()
             }
+        }
+    }
+
+    fun importBackupAuto(bytes: ByteArray): Result<AppState> {
+        val isZip = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+        return if (isZip) {
+            importBackupZip(ByteArrayInputStream(bytes))
+        } else {
+            importBackupJson(ByteArrayInputStream(bytes))
         }
     }
 
@@ -611,7 +514,7 @@ class WirdRepository(private val context: Context) {
                 }
             }
             Result.success(loadAppState())
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Result.failure(IllegalStateException("ملف النسخة الاحتياطية غير صالح."))
         }
     }
@@ -653,19 +556,11 @@ class WirdRepository(private val context: Context) {
 
     private fun applyBackupObject(obj: JsonObject) {
         for ((key, value) in obj) {
-            when (key) {
-                "private-worship/days" -> {
-                    val map = json.decodeFromJsonElement(MapSerializer(String.serializer(), PrivateDayRecord.serializer()), value)
-                    privateWorshipDir.listFiles { f -> f.name.matches(Regex("\\d{4}-\\d{2}-\\d{2}\\.json")) }
-                        ?.forEach { it.delete() }
-                    for ((_, rec) in map) savePrivateDayRecord(rec)
-                }
-                "shared-media" -> Unit
-                else -> {
-                    if (key in allAgentResources || key == "ai/chats") {
-                        applyResourceJsonUpdate(key, value.toString())
-                    }
-                }
+            if (key == "shared-media" || key == "private-worship/days" || key == "usage/records" || key == "ai/activity") {
+                continue
+            }
+            if (key in allAgentResources || key == "ai/chats") {
+                applyResourceJsonUpdate(key, value.toString())
             }
         }
     }

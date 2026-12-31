@@ -20,7 +20,6 @@ enum class WirdRoute(
     SHARES("shares", "مشاركاتي", "share-2"),
     AI_ASSISTANT("ai-assistant", "مساعد وِرد", "bot"),
     HADITHS("hadiths", "الأحاديث النبوية", "book-open-check"),
-    USAGE("usage", "إحصاءات الاستخدام", "chart-column"),
     PRIVATE_WORSHIP("private-worship", "العبادات السرية", "moon-star"),
     PROFILE("profile", "بطاقة المسلم", "id-card"),
     SETTINGS("settings", "الإعدادات", "settings-2");
@@ -240,105 +239,20 @@ data class NightWindow(
 )
 
 @Serializable
-data class PrivateDayEntry(
-    val id: String,
-    val name: String,
-    val timerMode: String = "up",
-    val targetSeconds: Long = 0,
-    val elapsedSeconds: Long = 0,
-    val repetitions: Int = 0,
-    val startedAt: String? = null,
-    val createdAt: String = ""
-)
-
-@Serializable
-data class PrivateDayRecord(
-    val date: String,
-    val entries: List<PrivateDayEntry> = emptyList(),
-    val archivedAt: String? = null,
-    val updatedAt: String = ""
-)
-
-data class PrivateWorshipStats(
-    val days: Int = 0,
-    val activities: Int = 0,
-    val repetitions: Int = 0,
-    val elapsedSeconds: Long = 0
-)
-
-@Serializable
 data class UserProfile(
     val name: String = "",
     val title: String = "",
     val city: String = "",
     val country: String = "",
-    val zone: String = "",
-    val focus: String = "",
+    val motto: String = "",
+    val about: String = "",
+    val photo: String = "",
     val quranPlan: String = "",
     val favoriteSurah: String = "",
     val preferredDhikr: String = "",
-    val favoriteSection: String = "",
     val appGoal: String = "",
-    val occupation: String = "",
-    val education: String = "",
-    val familyRole: String = "",
-    val healthFocus: String = "",
-    val learningFocus: String = "",
-    val lifeGoal: String = "",
-    val strengths: String = "",
-    val values: String = "",
-    val personalProject: String = "",
-    val dailyRoutine: String = "",
-    val commitment: String = "",
-    val silence: String = "",
-    val review: String = "",
-    val calm: String = "",
     val intention: String = "",
-    val gratitude: String = "",
-    val motto: String = "",
-    val about: String = "",
-    val photo: String = ""
-)
-
-@Serializable
-data class UsageEvent(
-    val at: String,
-    val route: String,
-    val kind: String,
-    val value: String = ""
-)
-
-@Serializable
-data class UsageThemeChange(
-    val at: String,
-    val value: String
-)
-
-@Serializable
-data class UsageDay(
-    val visits: Int = 0,
-    val seconds: Long = 0,
-    val routeSeconds: Map<String, Long> = emptyMap(),
-    val routeVisits: Map<String, Int> = emptyMap(),
-    val actions: Map<String, Int> = emptyMap(),
-    val themes: List<UsageThemeChange> = emptyList()
-)
-
-@Serializable
-data class UsageSession(
-    val startedAt: String,
-    val endedAt: String = "",
-    val seconds: Long = 0,
-    val routeSeconds: Map<String, Long> = emptyMap(),
-    val routeVisits: Map<String, Int> = emptyMap(),
-    val events: List<UsageEvent> = emptyList()
-)
-
-@Serializable
-data class UsageRecords(
-    val version: Int = 1,
-    val days: Map<String, UsageDay> = emptyMap(),
-    val sessions: List<UsageSession> = emptyList()
+    val commitment: String = ""
 )
 
 @Serializable
@@ -486,26 +400,9 @@ data class AiAgent(
     val name: String,
     val provider: String = "google", // "google" or "openrouter"
     val model: String = "gemini-2.5-flash",
-    val role: String = "data",
     val goal: String = "",
-    val temperature: Double = 0.2,
-    val maxOutputTokens: Int = 4096,
-    val allowCodeRead: Boolean = false,
-    val allowCodeEdits: Boolean = false,
-    val allowTests: Boolean = false,
-    val allowAgentConsult: Boolean = false,
     val readResources: List<String> = emptyList(),
     val writeResources: List<String> = emptyList()
-)
-
-@Serializable
-data class AiActivityEntry(
-    val id: String,
-    val at: String,
-    val event: String,
-    val resource: String = "",
-    val source: String = "application",
-    val detail: String = ""
 )
 
 @Serializable
@@ -518,31 +415,16 @@ data class AiModelInfo(
 data class AppPreferences(
     val theme: String = "dark", // "system", "light", "dark"
     val haptics: Boolean = true,
-    val reduceMotion: Boolean = false,
-    val homeSort: String = "activity", // "activity", "frequent", "priority", "manual"
+    val homeSort: String = "default", // "default", "manual"
     val homeSections: List<String> = listOf(
         "daily-plan", "dua", "quran-favorites", "reflections", "private-worship", "calendar", "ideas"
     ),
     val homeOrder: List<String> = emptyList(),
     val favoriteVerseLayout: String = "grid", // "grid", "list"
-    val desktopMode: String = "auto", // "auto", "always", "off"
-    val desktopSidebarSide: String = "right", // "right", "left"
-    val desktopNavDisplay: String = "labels", // "labels", "icons"
-    val desktopContentWidth: String = "wide", // "wide", "medium"
-    val desktopCardStyle: String = "soft", // "soft", "flat"
-    val desktopSidebarCollapsed: Boolean = false,
-    val desktopQuickSections: List<String> = listOf("dhikr", "dua", "quran-favorites", "hadiths"),
-    val notificationSettings: NotificationSettings = NotificationSettings(),
-    val driveEmail: String = "",
-    val driveClientId: String = ""
+    val prayerCity: String = "Mecca",
+    val prayerCountry: String = "Saudi Arabia",
+    val notificationSettings: NotificationSettings = NotificationSettings()
 )
-
-enum class ConnectionStatus(val label: String) {
-    CHECKING("جارٍ التحقق من الاتصال"),
-    ONLINE("متصل بالشبكة، والبيانات محفوظة محلياً"),
-    SYNCING("جارٍ حفظ التغييرات على الجهاز"),
-    OFFLINE("غير متصل بالشبكة، البيانات محفوظة محلياً")
-}
 
 data class AchievementItem(
     val id: String,
@@ -571,9 +453,7 @@ data class AppState(
     val dailyPlan: DailyPlan = DailyPlan(),
     val nightSessions: List<NightSession> = emptyList(),
     val profile: UserProfile = UserProfile(),
-    val usageRecords: UsageRecords = UsageRecords(),
     val aiChats: List<AiChat> = emptyList(),
-    val aiActivity: List<AiActivityEntry> = emptyList(),
     val reminders: List<ReminderItem> = emptyList(),
     val preferences: AppPreferences = AppPreferences()
 )

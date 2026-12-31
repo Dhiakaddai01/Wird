@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -25,33 +26,49 @@ class PrayerTimesClient(
     private val json = Json { ignoreUnknownKeys = true }
     private val aladhanFormat = DateTimeFormatter.ofPattern("dd-MM-yyyy")
 
-    suspend fun fetchNightSchedules(baseDate: LocalDate = LocalDate.now()): Result<Map<String, PrayerSchedule>> =
-        withContext(Dispatchers.IO) {
-            val cache = repository.loadPrayerScheduleCache()
-            val dates = listOf(baseDate.minusDays(1), baseDate, baseDate.plusDays(1))
-            try {
-                val results = dates.map { date ->
-                    async { fetchDaySchedule(date, cache) }
-                }.awaitAll()
-                val updated = cache.toMutableMap()
-                results.forEach { updated[it.date] = it }
-                repository.savePrayerScheduleCache(updated)
-                Result.success(results.associateBy { it.date })
-            } catch (e: Exception) {
-                val cachedMap = dates.mapNotNull { cache[it.toString()] }
-                if (cachedMap.size == 3) {
-                    Result.success(cachedMap.associateBy { it.date })
-                } else {
-                    Result.failure(IllegalStateException(e.message ?: "تعذر جلب مواقيت العشاء والفجر لتندوف."))
-                }
+    suspend fun fetchNightSchedules(
+        baseDate: LocalDate = LocalDate.now(),
+        city: String = "Mecca",
+        country: String = "Saudi Arabia"
+    ): Result<Map<String, PrayerSchedule>> = withContext(Dispatchers.IO) {
+        val cleanCity = city.trim().ifBlank { "Mecca" }
+        val cleanCountry = country.trim().ifBlank { "Saudi Arabia" }
+        val cache = repository.loadPrayerScheduleCache()
+        val dates = listOf(baseDate.minusDays(1), baseDate, baseDate.plusDays(1))
+        try {
+            val results = dates.map { date ->
+                async { fetchDaySchedule(date, cleanCity, cleanCountry, cache) }
+            }.awaitAll()
+            val updated = cache.toMutableMap()
+            results.forEach { schedule ->
+                updated[cacheKey(cleanCity, cleanCountry, schedule.date)] = schedule
+            }
+            repository.savePrayerScheduleCache(updated)
+            Result.success(results.associateBy { it.date })
+        } catch (e: Exception) {
+            val cachedList = dates.mapNotNull { cache[cacheKey(cleanCity, cleanCountry, it.toString())] }
+            if (cachedList.size == 3) {
+                Result.success(cachedList.associateBy { it.date })
+            } else {
+                Result.failure(
+                    IllegalStateException(e.message ?: "تعذر جلب مواقيت العشاء والفجر لـ $cleanCity.")
+                )
             }
         }
+    }
 
-    private fun fetchDaySchedule(date: LocalDate, cache: Map<String, PrayerSchedule>): PrayerSchedule {
+    private fun fetchDaySchedule(
+        date: LocalDate,
+        city: String,
+        country: String,
+        cache: Map<String, PrayerSchedule>
+    ): PrayerSchedule {
         val dateKey = date.toString()
-        val cached = cache[dateKey]
+        val cached = cache[cacheKey(city, country, dateKey)]
         val apiDate = date.format(aladhanFormat)
-        val url = "https://api.aladhan.com/v1/timingsByCity/$apiDate?city=Tindouf&country=Algeria&method=3"
+        val encodedCity = URLEncoder.encode(city, "UTF-8")
+        val encodedCountry = URLEncoder.encode(country, "UTF-8")
+        val url = "https://api.aladhan.com/v1/timingsByCity/$apiDate?city=$encodedCity&country=$encodedCountry&method=3"
         return try {
             val req = Request.Builder().url(url).header("Accept", "application/json").build()
             client.newCall(req).execute().use { resp ->
@@ -75,5 +92,9 @@ class PrayerTimesClient(
         } catch (e: Exception) {
             cached ?: throw e
         }
+    }
+
+    private fun cacheKey(city: String, country: String, dateKey: String): String {
+        return "${city.lowercase()}|${country.lowercase()}|$dateKey"
     }
 }

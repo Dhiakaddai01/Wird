@@ -174,23 +174,15 @@ class AiAgentClient(
             } else {
                 runGeminiLoop(apiKey, agent, history, attachmentUris)
             }
-            repository.appendAiActivity("assistant_chat", "ai/chats", agent.name, source = "assistant")
-            Result.success(reply)
+            return@withContext Result.success(reply)
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.message ?: "تعذر إكمال طلب المساعد."))
         }
     }
 
     private fun buildSystemInstruction(agent: AiAgent): String {
-        val roleDesc = when (agent.role) {
-            "data" -> "محرر بيانات التطبيق، احرص على تنفيذ الطلب المحدد دون تغيير غيره."
-            "data_plus" -> "محرر متقدم، راجع العلاقات بين الأقسام قبل اقتراح تعديل واسع."
-            "product" -> "وكيل اقتراح تطوير، حلل بنية التطبيق وقدّم تحسينات قابلة للتطبيق مع أثرها."
-            "audit" -> "وكيل فحص، اذكر العيوب القابلة للتحقق مرتبة حسب الأثر."
-            "repair" -> "وكيل إصلاح تدريجي، افحص ثم جهز تغييرات صغيرة لمراجعة المستخدم."
-            else -> "وكيل مساعد مخصص."
-        }
-        return "أنت وكيل وِرد باسم ${agent.name}. تخصصك: $roleDesc هدفك: ${agent.goal} أجب بالعربية وباختصار مفيد. " +
+        val goal = agent.goal.ifBlank { "ساعد المستخدم في تنظيم أذكاره وأدعيته وخطته اليومية." }
+        return "أنت مساعد تطبيق وِرد باسم ${agent.name}. هدفك: $goal أجب بالعربية وباختصار مفيد. " +
             "استخدم الأدوات فقط ضمن صلاحيات القراءة والكتابة المحددة لك. عند طلب تغيير بيانات، استخدم propose_resource_update بقيمة JSON كاملة؛ التغيير لا ينفذ إلا بعد موافقة المستخدم. " +
             "لا تطلب أو تكشف مفتاح API."
     }
@@ -383,8 +375,8 @@ class AiAgentClient(
                 put("contents", JsonArray(contents))
                 put("tools", tools)
                 put("generationConfig", buildJsonObject {
-                    put("temperature", JsonPrimitive(agent.temperature))
-                    put("maxOutputTokens", JsonPrimitive(agent.maxOutputTokens))
+                    put("temperature", JsonPrimitive(0.3))
+                    put("maxOutputTokens", JsonPrimitive(4096))
                 })
             }
             val req = Request.Builder()
@@ -545,8 +537,8 @@ class AiAgentClient(
                 put("messages", JsonArray(messages))
                 put("tools", tools)
                 put("tool_choice", JsonPrimitive("auto"))
-                put("temperature", JsonPrimitive(agent.temperature))
-                put("max_tokens", JsonPrimitive(agent.maxOutputTokens))
+                put("temperature", JsonPrimitive(0.3))
+                put("max_tokens", JsonPrimitive(4096))
             }
             val req = Request.Builder()
                 .url("https://openrouter.ai/api/v1/chat/completions")

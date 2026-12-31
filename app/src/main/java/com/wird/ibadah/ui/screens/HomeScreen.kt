@@ -82,7 +82,7 @@ fun HomeScreen(
     }
     val earnedCount = achievements.count { it.done }
     val totalDhikr = state.appState.dhikrCounters.sumOf { it.total.coerceAtLeast(0) }
-    val orderedRoutes = remember(state.appState.preferences, state.appState.usageRecords) {
+    val orderedRoutes = remember(state.appState.preferences) {
         resolveOrderedHomeRoutes(state)
     }
 
@@ -451,7 +451,6 @@ private fun homeRouteSummary(route: WirdRoute, state: WirdUiState): String {
         WirdRoute.SHARES -> "${ArabicFormatting.number(app.shares.size)} مشاركات واردة"
         WirdRoute.AI_ASSISTANT -> "مساعد ذكي متصل ببياناتك"
         WirdRoute.HADITHS -> "${ArabicFormatting.number(state.hadithCatalog.categories.sumOf { it.hadiths.size } + app.hadithsCustom.size)} حديث نبوي"
-        WirdRoute.USAGE -> "إحصاءات الوقت والورد اليومي"
         WirdRoute.PRIVATE_WORSHIP -> "مواقيت الليل وجلسات القيام"
         WirdRoute.PROFILE -> app.profile.name.ifBlank { "ملفك وتطلعاتك اليومية" }
         else -> route.label
@@ -461,19 +460,10 @@ private fun homeRouteSummary(route: WirdRoute, state: WirdUiState): String {
 private fun resolveOrderedHomeRoutes(state: WirdUiState): List<WirdRoute> {
     val prefs = state.appState.preferences
     val selected = WirdRoute.entries.filter { it != WirdRoute.HOME && it != WirdRoute.SETTINGS && it.id in prefs.homeSections }
-    val todayVisits = state.appState.usageRecords.days[ArabicFormatting.todayKey()]?.routeVisits.orEmpty()
-    val totalVisits = buildMap<String, Int> {
-        state.appState.usageRecords.days.values.forEach { day ->
-            day.routeVisits.forEach { (k, v) -> put(k, (get(k) ?: 0) + v) }
-        }
-    }
-    return when (prefs.homeSort) {
-        "manual" -> {
-            val orderMap = prefs.homeOrder.withIndex().associate { it.value to it.index }
-            selected.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
-        }
-        "frequent" -> selected.sortedByDescending { totalVisits[it.id] ?: 0 }
-        "priority" -> selected.sortedBy { it.ordinal }
-        else -> selected.sortedByDescending { (todayVisits[it.id] ?: 0) * 10 + (totalVisits[it.id] ?: 0) }
+    return if (prefs.homeSort == "manual") {
+        val orderMap = prefs.homeOrder.withIndex().associate { it.value to it.index }
+        selected.sortedBy { orderMap[it.id] ?: Int.MAX_VALUE }
+    } else {
+        selected.sortedBy { it.ordinal }
     }
 }

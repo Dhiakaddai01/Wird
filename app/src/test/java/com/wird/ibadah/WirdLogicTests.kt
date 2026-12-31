@@ -134,9 +134,15 @@ class WirdLogicTests {
 
         val out = ByteArrayOutputStream()
         repo.exportBackupJson(out)
-        val restored = repo.importBackupJson(ByteArrayInputStream(out.toByteArray()))
+        val restored = repo.importBackupAuto(out.toByteArray())
         assertTrue(restored.isSuccess)
         assertEquals("دعاء السكينة", restored.getOrThrow().duaItems.first().title)
         assertEquals(7, restored.getOrThrow().dhikrCounters.first().count)
+
+        val zipOut = ByteArrayOutputStream()
+        repo.exportBackupZip(zipOut)
+        val restoredZip = repo.importBackupAuto(zipOut.toByteArray())
+        assertTrue(restoredZip.isSuccess)
+        assertEquals("دعاء السكينة", restoredZip.getOrThrow().duaItems.first().title)
     }
 }

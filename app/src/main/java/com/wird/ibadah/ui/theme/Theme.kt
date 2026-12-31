@@ -50,11 +50,7 @@ data class WirdColors(
     val accentSoft: Color,
     val gold: Color,
     val goldSoft: Color,
-    val danger: Color,
-    val lampChecking: Color = Color(0xFFD7AE5E),
-    val lampOnline: Color = Color(0xFF43C983),
-    val lampSyncing: Color = Color(0xFFF1BD54),
-    val lampOffline: Color = Color(0xFFED6B78)
+    val danger: Color
 )
 
 val ObsidianTokens = WirdColors(

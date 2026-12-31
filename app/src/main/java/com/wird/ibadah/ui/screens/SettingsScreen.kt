@@ -74,10 +74,8 @@ fun SettingsScreen(
             "haptics" to false,
             "notifications" to true,
             "home" to false,
-            "desktop" to false,
             "ai" to false,
-            "backup" to false,
-            "drive" to false
+            "backup" to false
         )
     }
 
@@ -86,18 +84,12 @@ fun SettingsScreen(
     ) {
         viewModel.refreshNotificationPermissionState()
     }
-    val exportJsonLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> if (uri != null) viewModel.exportJsonToUri(uri) }
     val exportZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> if (uri != null) viewModel.exportZipToUri(uri) }
-    val importJsonLauncher = rememberLauncherForActivityResult(
+    val importBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) viewModel.importBackupFromUri(uri, isZip = false) }
-    val importZipLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) viewModel.importBackupFromUri(uri, isZip = true) }
+    ) { uri -> if (uri != null) viewModel.importBackupAuto(uri) }
 
     var googleKeyInput by remember { mutableStateOf("") }
     var openRouterKeyInput by remember { mutableStateOf("") }
@@ -260,9 +252,8 @@ fun SettingsScreen(
             SettingsCard("تخصيص الشاشة الرئيسية", expanded["home"] == true, { expanded["home"] = !(expanded["home"] ?: false) }) {
                 Text("ترتيب الأقسام", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("activity" to "النشاط", "frequent" to "الأكثر فتحاً", "priority" to "الترتيب الافتراضي", "manual" to "يدوي").forEach { (k, l) ->
-                        WirdFilterChip(l, selected = prefs.homeSort == k, onClick = { viewModel.updatePreferences { it.copy(homeSort = k) } })
-                    }
+                    WirdFilterChip("الترتيب الافتراضي", selected = prefs.homeSort != "manual", onClick = { viewModel.updatePreferences { it.copy(homeSort = "default") } })
+                    WirdFilterChip("ترتيب يدوي", selected = prefs.homeSort == "manual", onClick = { viewModel.updatePreferences { it.copy(homeSort = "manual") } })
                 }
                 Text("الأقسام الظاهرة", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -305,26 +296,7 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Desktop / Tablet Mode
-        item {
-            SettingsCard("تخطيط الحاسوب والأجهزة اللوحية", expanded["desktop"] == true, { expanded["desktop"] = !(expanded["desktop"] ?: false) }) {
-                Text("تفعيل الشريط الجانبي", style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("auto" to "تلقائي", "always" to "مفعل دائماً", "off" to "معطل").forEach { (k, l) ->
-                        WirdFilterChip(l, selected = prefs.desktopMode == k, onClick = { viewModel.updatePreferences { it.copy(desktopMode = k) } })
-                    }
-                }
-                Text("موقع الشريط وعرض التسميات", style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WirdFilterChip("يمين", selected = prefs.desktopSidebarSide == "right", onClick = { viewModel.updatePreferences { it.copy(desktopSidebarSide = "right") } })
-                    WirdFilterChip("يسار", selected = prefs.desktopSidebarSide == "left", onClick = { viewModel.updatePreferences { it.copy(desktopSidebarSide = "left") } })
-                    WirdFilterChip("أسماء وأيقونات", selected = prefs.desktopNavDisplay == "labels", onClick = { viewModel.updatePreferences { it.copy(desktopNavDisplay = "labels") } })
-                    WirdFilterChip("أيقونات فقط", selected = prefs.desktopNavDisplay == "icons", onClick = { viewModel.updatePreferences { it.copy(desktopNavDisplay = "icons") } })
-                }
-            }
-        }
-
-        // 6. AI Providers & Agents
+        // 5. AI Providers & Agents
         item {
             SettingsCard("مزودو الذكاء الاصطناعي والوكلاء", expanded["ai"] == true, { expanded["ai"] = !(expanded["ai"] ?: false) }) {
                 Text(
@@ -396,59 +368,24 @@ fun SettingsScreen(
                         }
                     }
                 }
-
-                if (state.appState.aiActivity.isNotEmpty()) {
-                    Text("آخر نشاطات التدقيق (${ArabicFormatting.number(state.appState.aiActivity.size)})", style = MaterialTheme.typography.labelMedium, color = colors.muted)
-                    state.appState.aiActivity.take(5).forEach { act ->
-                        Text("• ${act.event} · ${act.resource} (${ArabicFormatting.formatIsoTime(act.at)})", style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    }
-                }
             }
         }
 
-        // 7. Local Backup & Restore
+        // 6. Local Backup & Restore
         item {
             SettingsCard("النسخ الاحتياطي والاستعادة", expanded["backup"] == true, { expanded["backup"] = !(expanded["backup"] ?: false) }) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WirdAccentButton(
-                        text = "تصدير JSON",
-                        onClick = { exportJsonLauncher.launch("wird-backup-${ArabicFormatting.todayKey()}.json") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    WirdAccentButton(
-                        text = "تصدير ZIP",
+                        text = "تصدير نسخة احتياطية",
                         onClick = { exportZipLauncher.launch("wird-backup-${ArabicFormatting.todayKey()}.zip") },
                         modifier = Modifier.weight(1f)
                     )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WirdSoftButton(
-                        text = "استعادة JSON",
-                        onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    WirdSoftButton(
-                        text = "استعادة ZIP",
-                        onClick = { importZipLauncher.launch(arrayOf("application/zip", "*/*")) },
+                        text = "استعادة نسخة احتياطية",
+                        onClick = { importBackupLauncher.launch(arrayOf("application/zip", "application/json", "*/*")) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-            }
-        }
-
-        // 8. Drive Sync Metadata
-        item {
-            SettingsCard("معلومات المزامنة السحابية", expanded["drive"] == true, { expanded["drive"] = !(expanded["drive"] ?: false) }) {
-                WirdTextField(
-                    value = prefs.driveEmail,
-                    onValueChange = { email -> viewModel.updatePreferences { it.copy(driveEmail = email) } },
-                    label = "البريد المرتبط بالنسخ (Google Drive)"
-                )
-                WirdTextField(
-                    value = prefs.driveClientId,
-                    onValueChange = { cid -> viewModel.updatePreferences { it.copy(driveClientId = cid) } },
-                    label = "معرف العميل الاختياري (OAuth Client ID)"
-                )
             }
         }
     }

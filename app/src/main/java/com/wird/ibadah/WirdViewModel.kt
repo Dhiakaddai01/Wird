@@ -23,7 +23,6 @@ import com.wird.ibadah.model.*
 import com.wird.ibadah.network.AiAgentClient
 import com.wird.ibadah.network.PrayerTimesClient
 import com.wird.ibadah.network.QuranApiClient
-import com.wird.ibadah.system.ConnectivityObserver
 import com.wird.ibadah.system.HapticsHelper
 import com.wird.ibadah.system.NotificationHelper
 import com.wird.ibadah.system.ReminderScheduler
@@ -76,7 +75,6 @@ data class WirdUiState(
     val appState: AppState = AppState(),
     val currentRoute: WirdRoute = WirdRoute.HOME,
     val routeHistory: List<WirdRoute> = emptyList(),
-    val connectionStatus: ConnectionStatus = ConnectionStatus.CHECKING,
     val toastMessage: String? = null,
     val sectionsPickerOpen: Boolean = false,
     val contextMenu: ContextMenuTarget? = null,
@@ -88,7 +86,6 @@ data class WirdUiState(
     val calendarSelectedDate: String = ArabicFormatting.todayKey(),
     val calendarVisibleMonth: YearMonth = YearMonth.now(),
     val dailyPlanDate: String = ArabicFormatting.todayKey(),
-    val privateStats: PrivateWorshipStats = PrivateWorshipStats(),
     val privateWorship: PrivateWorshipUiState = PrivateWorshipUiState(),
     val ai: AiUiState = AiUiState(),
     val hasNotificationPermission: Boolean = true
@@ -101,18 +98,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private val prayerClient = PrayerTimesClient(repository)
     private val aiClient = AiAgentClient(context, repository)
     private val haptics = HapticsHelper(context)
-    private val connectivity = ConnectivityObserver(context)
 
     private val _uiState = MutableStateFlow(WirdUiState())
     val uiState: StateFlow<WirdUiState> = _uiState.asStateFlow()
 
     private var knownAchievementIds: MutableSet<String>? = null
-    private var activeUsageSession: UsageSession? = null
-    private var usageLastTickMillis: Long = System.currentTimeMillis()
 
     init {
         loadInitialData()
-        observeConnectivity()
         startBackgroundTickers()
     }
 
@@ -123,7 +116,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             val agents = withContext(Dispatchers.IO) { repository.readAiAgents() }
             val gKey = withContext(Dispatchers.IO) { repository.readAiKey("google") }
             val oKey = withContext(Dispatchers.IO) { repository.readAiKey("openrouter") }
-            val pStats = withContext(Dispatchers.IO) { repository.computePrivateStats() }
             val cachedVerses = withContext(Dispatchers.IO) { repository.loadCachedThematicVerses() }
             val groups = cachedVerses ?: ThematicVerses.embeddedGroups
 
@@ -143,7 +135,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     thematicGroups = groups,
                     featuredVerse = featured,
                     hadithCatalog = hadiths,
-                    privateStats = pStats,
                     hasNotificationPermission = NotificationHelper.hasNotificationPermission(context),
                     ai = it.ai.copy(
                         agents = agents,
@@ -155,7 +146,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            startUsageSession(syncedLoaded)
             withContext(Dispatchers.IO) {
                 ReminderScheduler.rescheduleAll(context)
             }
@@ -177,18 +167,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun observeConnectivity() {
-        viewModelScope.launch {
-            connectivity.observeStatus().collect { status ->
-                _uiState.update { it.copy(connectionStatus = status) }
-            }
-        }
-    }
-
     private fun startBackgroundTickers() {
-        // 1-second ticker for Night Worship timers & countdowns + 15-second usage flush
+        // 1-second ticker for Night Worship timers & countdowns
         viewModelScope.launch {
-            var usageCounter = 0
             while (true) {
                 delay(1000L)
                 val now = System.currentTimeMillis()
@@ -204,12 +185,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 _uiState.update { it.copy(privateWorship = it.privateWorship.copy(nowEpochMillis = now)) }
-
-                usageCounter++
-                if (usageCounter >= 15) {
-                    usageCounter = 0
-                    tickUsage(forcePersist = true)
-                }
             }
         }
     }
@@ -245,7 +220,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         vibrate("tap")
-        recordUsageRoute(route.id)
         _uiState.update {
             it.copy(
                 currentRoute = route,
@@ -254,7 +228,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (route == WirdRoute.PRIVATE_WORSHIP) refreshNightSchedules()
-        if (route == WirdRoute.PROFILE) refreshPrivateStats()
     }
 
     fun navigateBack(): Boolean {
@@ -277,7 +250,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (state.routeHistory.isNotEmpty()) {
             val prev = state.routeHistory.last()
-            recordUsageRoute(prev.id)
             _uiState.update { it.copy(currentRoute = prev, routeHistory = it.routeHistory.dropLast(1)) }
             return true
         }
@@ -326,107 +298,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- Usage Analytics ----
-    private fun startUsageSession(state: AppState) {
-        val now = Instant.now()
-        val dayKey = ArabicFormatting.todayKey()
-        val oldDays = state.usageRecords.days.toMutableMap()
-        val oldDay = oldDays[dayKey] ?: UsageDay()
-        oldDays[dayKey] = oldDay.copy(
-            visits = oldDay.visits + 1,
-            routeVisits = oldDay.routeVisits + ("home" to ((oldDay.routeVisits["home"] ?: 0) + 1))
-        )
-        val session = UsageSession(
-            startedAt = now.toString(),
-            routeVisits = mapOf("home" to 1)
-        )
-        activeUsageSession = session
-        usageLastTickMillis = System.currentTimeMillis()
-        val closedPrevious = state.usageRecords.sessions.map {
-            if (it.endedAt.isBlank()) it.copy(endedAt = now.toString()) else it
-        }
-        val nextRecords = state.usageRecords.copy(
-            days = oldDays,
-            sessions = (listOf(session) + closedPrevious).take(500)
-        )
-        _uiState.update { it.copy(appState = it.appState.copy(usageRecords = nextRecords)) }
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.saveUsageRecords(nextRecords)
-            repository.appendAiActivity("app_opened", "app", "")
-        }
-    }
-
-    private fun tickUsage(forcePersist: Boolean = false) {
-        val session = activeUsageSession ?: return
-        val now = System.currentTimeMillis()
-        val elapsed = ((now - usageLastTickMillis) / 1000L).coerceIn(0L, 90L)
-        usageLastTickMillis = now
-        if (elapsed <= 0L) return
-        val route = _uiState.value.currentRoute.id
-        val dayKey = ArabicFormatting.todayKey()
-
-        val updatedSession = session.copy(
-            seconds = session.seconds + elapsed,
-            routeSeconds = session.routeSeconds + (route to ((session.routeSeconds[route] ?: 0L) + elapsed))
-        )
-        activeUsageSession = updatedSession
-
-        val rec = _uiState.value.appState.usageRecords
-        val days = rec.days.toMutableMap()
-        val day = days[dayKey] ?: UsageDay()
-        days[dayKey] = day.copy(
-            seconds = day.seconds + elapsed,
-            routeSeconds = day.routeSeconds + (route to ((day.routeSeconds[route] ?: 0L) + elapsed))
-        )
-        val nextSessions = listOf(updatedSession) + rec.sessions.drop(1)
-        val nextRec = rec.copy(days = days, sessions = nextSessions)
-        _uiState.update { it.copy(appState = it.appState.copy(usageRecords = nextRec)) }
-        if (forcePersist) {
-            viewModelScope.launch(Dispatchers.IO) { repository.saveUsageRecords(nextRec) }
-        }
-    }
-
-    private fun recordUsageRoute(route: String) {
-        tickUsage()
-        val session = activeUsageSession ?: return
-        val dayKey = ArabicFormatting.todayKey()
-        val now = Instant.now().toString()
-        val event = UsageEvent(at = now, route = route, kind = "page", value = route)
-        val updatedSession = session.copy(
-            routeVisits = session.routeVisits + (route to ((session.routeVisits[route] ?: 0) + 1)),
-            events = (session.events + event).takeLast(120)
-        )
-        activeUsageSession = updatedSession
-
-        val rec = _uiState.value.appState.usageRecords
-        val days = rec.days.toMutableMap()
-        val day = days[dayKey] ?: UsageDay()
-        days[dayKey] = day.copy(
-            routeVisits = day.routeVisits + (route to ((day.routeVisits[route] ?: 0) + 1))
-        )
-        val nextRec = rec.copy(days = days, sessions = listOf(updatedSession) + rec.sessions.drop(1))
-        _uiState.update { it.copy(appState = it.appState.copy(usageRecords = nextRec)) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveUsageRecords(nextRec) }
-    }
-
-    fun recordUsageAction(action: String) {
-        tickUsage()
-        val session = activeUsageSession ?: return
-        val dayKey = ArabicFormatting.todayKey()
-        val route = _uiState.value.currentRoute.id
-        val event = UsageEvent(at = Instant.now().toString(), route = route, kind = "action", value = action)
-        val updatedSession = session.copy(events = (session.events + event).takeLast(120))
-        activeUsageSession = updatedSession
-
-        val rec = _uiState.value.appState.usageRecords
-        val days = rec.days.toMutableMap()
-        val day = days[dayKey] ?: UsageDay()
-        days[dayKey] = day.copy(actions = day.actions + (action to ((day.actions[action] ?: 0) + 1)))
-        val nextRec = rec.copy(days = days, sessions = listOf(updatedSession) + rec.sessions.drop(1))
-        _uiState.update { it.copy(appState = it.appState.copy(usageRecords = nextRec)) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveUsageRecords(nextRec) }
-    }
-
     // ---- Home & Quran Favorites ----
     fun nextHomeVerse() {
         vibrate("tap")
@@ -467,7 +338,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val applied = nextCount - item.count
         if (applied == 0) return
         vibrate(if (applied > 0) "count" else "tap")
-        recordUsageAction(if (applied > 0) "count" else "undo-count")
         val today = ArabicFormatting.todayKey()
         val nextDates = if (applied > 0 && today !in item.activityDates) item.activityDates + today else item.activityDates
         list[idx] = item.copy(
@@ -510,7 +380,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     createdAt = Instant.now().toString()
                 )
             )
-            recordUsageAction("add-counter")
         } else {
             val idx = list.indexOfFirst { it.id == editId }
             if (idx >= 0) {
@@ -552,7 +421,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     source = source.trim()
                 )
             )
-            recordUsageAction("add-dua")
         } else {
             val idx = list.indexOfFirst { it.id == editId }
             if (idx >= 0) {
@@ -580,7 +448,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDuaFavorite(id: String) {
         vibrate("favorite")
-        recordUsageAction("favorite-dua")
         val set = _uiState.value.appState.duaFavorites.toMutableSet()
         if (id in set) set.remove(id) else set.add(id)
         val updated = set.toList()
@@ -590,7 +457,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDuaImportant(id: String) {
         vibrate("tap")
-        recordUsageAction("toggle-dua-important")
         val updated = _uiState.value.appState.duaItems.map {
             if (it.id == id) DuaTrackingLogic.setDuaImportance(it, !it.important) else it
         }
@@ -602,7 +468,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markDuaRead(id: String) {
         vibrate("success")
-        recordUsageAction("mark-dua-read")
         val now = Instant.now()
         val readings = DuaTrackingLogic.recordDuaRead(_uiState.value.appState.duaReadings, id, now)
         val items = _uiState.value.appState.duaItems.map {
@@ -631,7 +496,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     duration = duration
                 )
             )
-            recordUsageAction("add-challenge")
         } else {
             val idx = list.indexOfFirst { it.id == editId }
             if (idx >= 0) list[idx] = list[idx].copy(title = title.trim(), duration = duration)
@@ -642,7 +506,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleChallengeDoneToday(id: String) {
         vibrate("count")
-        recordUsageAction("challenge-check")
         val today = ArabicFormatting.todayKey()
         val list = _uiState.value.appState.challenges.map { item ->
             if (item.id != id || item.paused) item
@@ -657,7 +520,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun togglePauseChallenge(id: String) {
-        recordUsageAction("toggle-pause-challenge")
         val list = _uiState.value.appState.challenges.map { if (it.id == id) it.copy(paused = !it.paused) else it }
         updateAppState { it.copy(challenges = list) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
@@ -686,7 +548,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     text = text.trim()
                 )
             )
-            recordUsageAction("add-reflection")
         } else {
             val idx = list.indexOfFirst { it.id == editId }
             if (idx >= 0) {
@@ -722,18 +583,15 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Calendar ----
     fun selectCalendarDate(dateKey: String) {
-        recordUsageAction("select-date")
         _uiState.update { it.copy(calendarSelectedDate = dateKey) }
     }
 
     fun shiftCalendarMonth(delta: Long) {
-        recordUsageAction(if (delta < 0) "month-prev" else "month-next")
         _uiState.update { it.copy(calendarVisibleMonth = it.calendarVisibleMonth.plusMonths(delta)) }
     }
 
     fun toggleCalendarActive(dateKey: String) {
         vibrate("tap")
-        recordUsageAction("toggle-activity")
         val events = _uiState.value.appState.calendarEvents.toMutableMap()
         val day = events[dateKey] ?: CalendarDay()
         events[dateKey] = day.copy(active = !day.active)
@@ -775,8 +633,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     else events[k] = d.copy(appointments = filtered)
                 }
             }
-        } else {
-            recordUsageAction("add-calendar")
         }
         val appt = CalendarAppointment(
             id = editId ?: "event-${UUID.randomUUID().toString().take(8)}",
@@ -818,7 +674,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDailyTaskStatus(taskId: String, status: String) {
         vibrate("tap")
-        recordUsageAction("daily-plan-status")
         val day = _uiState.value.dailyPlanDate
         val updatedPlan = DailyPlanLogic.setTaskStatus(_uiState.value.appState.dailyPlan, taskId, status, day)
         updateAppState { it.copy(dailyPlan = updatedPlan) }
@@ -831,10 +686,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val idx = tasks.indexOfFirst { it.id == task.id }
         if (idx >= 0) {
             tasks[idx] = task
-            recordUsageAction("edit-daily-task")
         } else {
             tasks.add(task)
-            recordUsageAction("add-daily-task")
         }
         val updated = plan.copy(tasks = tasks)
         updateAppState { it.copy(dailyPlan = updated) }
@@ -842,7 +695,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteDailyTask(taskId: String) {
-        recordUsageAction("delete-daily-task")
         val plan = _uiState.value.appState.dailyPlan
         val tasks = plan.tasks.filterNot { it.id == taskId }
         val days = plan.days.mapValues { (_, record) ->
@@ -859,7 +711,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             showToast("أدخل عنواناً للفكرة")
             return
         }
-        recordUsageAction("add-note")
         val note = IdeaNote(
             id = "note-${UUID.randomUUID().toString().take(8)}",
             title = title.trim(),
@@ -885,7 +736,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun togglePinNote(id: String) {
         vibrate("tap")
-        recordUsageAction("pin-note")
         val list = _uiState.value.appState.ideaNotes.map {
             if (it.id == id) it.copy(pinned = !it.pinned, updatedAt = Instant.now().toString()) else it
         }
@@ -1067,7 +917,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Hadiths ----
     fun setHadithLayout(layout: String) {
         if (layout in listOf("grid", "list", "stories")) {
-            recordUsageAction("hadith-layout")
             _uiState.update { it.copy(hadithLayout = layout) }
         }
     }
@@ -1109,17 +958,23 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(privateWorship = it.privateWorship.copy(blackoutMode = enabled)) }
     }
 
-    fun refreshPrivateStats() {
-        viewModelScope.launch {
-            val stats = withContext(Dispatchers.IO) { repository.computePrivateStats() }
-            _uiState.update { it.copy(privateStats = stats) }
-        }
+    fun updatePrayerLocation(city: String, country: String) {
+        val cleanCity = city.trim().ifBlank { "Mecca" }
+        val cleanCountry = country.trim().ifBlank { "Saudi Arabia" }
+        updatePreferences { it.copy(prayerCity = cleanCity, prayerCountry = cleanCountry) }
+        refreshNightSchedules(cleanCity, cleanCountry)
     }
 
-    fun refreshNightSchedules() {
+    fun refreshNightSchedules(
+        overrideCity: String? = null,
+        overrideCountry: String? = null
+    ) {
+        val prefs = _uiState.value.appState.preferences
+        val city = overrideCity ?: prefs.prayerCity
+        val country = overrideCountry ?: prefs.prayerCountry
         viewModelScope.launch {
             _uiState.update { it.copy(privateWorship = it.privateWorship.copy(loading = true, error = "")) }
-            val result = prayerClient.fetchNightSchedules(LocalDate.now())
+            val result = prayerClient.fetchNightSchedules(LocalDate.now(), city = city, country = country)
             result.onSuccess { schedules ->
                 runCatching { NightWorshipLogic.nightWindowFor(schedules) }
                     .onSuccess { win ->
@@ -1145,7 +1000,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val session = NightWorshipLogic.createNightWorshipSession(window, shafPairsGoal, witrRakahs)
             val sessions = (listOf(session) + _uiState.value.appState.nightSessions.filterNot { it.status == "active" }).take(365)
-            recordUsageAction("start-night-session")
             updateAppState { it.copy(nightSessions = sessions) }
             viewModelScope.launch(Dispatchers.IO) { repository.saveNightSessions(sessions) }
             showToast("بدأت جلسة العبادة الليلية.")
@@ -1320,20 +1174,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Backup & Restore ----
-    fun exportJsonToUri(uri: Uri) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        repository.exportBackupJson(out)
-                    }
-                    true
-                }.getOrDefault(false)
-            }
-            showToast(if (ok) "تم تصدير النسخة الاحتياطية (JSON)." else "تعذر تصدير النسخة.")
-        }
-    }
-
     fun exportZipToUri(uri: Uri) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
@@ -1344,24 +1184,22 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     true
                 }.getOrDefault(false)
             }
-            showToast(if (ok) "تم تصدير النسخة المضغوطة (ZIP)." else "تعذر تصدير ملف ZIP.")
+            showToast(if (ok) "تم تصدير النسخة الاحتياطية بنجاح." else "تعذر تصدير النسخة الاحتياطية.")
         }
     }
 
-    fun importBackupFromUri(uri: Uri, isZip: Boolean) {
+    fun importBackupAuto(uri: Uri) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    if (isZip) repository.importBackupZip(input) else repository.importBackupJson(input)
-                } ?: Result.failure(IllegalStateException("تعذر فتح الملف."))
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@withContext Result.failure(IllegalStateException("تعذر فتح الملف."))
+                repository.importBackupAuto(bytes)
             }
             res.onSuccess { restored ->
-                val pStats = withContext(Dispatchers.IO) { repository.computePrivateStats() }
                 val agents = withContext(Dispatchers.IO) { repository.readAiAgents() }
                 _uiState.update {
                     it.copy(
                         appState = restored,
-                        privateStats = pStats,
                         ai = it.ai.copy(agents = agents)
                     )
                 }
@@ -1450,21 +1288,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 showToast("وصلت إلى الحد الأقصى وهو خمسة وكلاء.")
                 return
             }
-            val existingRoles = _uiState.value.ai.agents.map { it.role }.toSet()
-            val role = listOf("data", "data_plus", "product", "audit", "repair").firstOrNull { it !in existingRoles } ?: "custom"
-            val names = mapOf(
-                "data" to "محرر بياناتي", "data_plus" to "المحرر المتقدم",
-                "product" to "مقترح التطوير", "audit" to "الفاحص البرمجي", "repair" to "منسق الإصلاح"
-            )
             AiAgent(
                 id = "agent-${UUID.randomUUID().toString().take(8)}",
-                name = names[role] ?: "وكيل جديد",
+                name = "مساعد مخصص",
                 provider = "google",
                 model = WirdRepository.DEFAULT_GEMINI_MODEL,
-                role = role,
-                goal = "حدد تخصص هذا الوكيل وطريقة عمله.",
+                goal = "ساعد المستخدم في تنظيم أذكاره وأدعيته وخطته اليومية.",
                 readResources = WirdRepository.allAgentResources,
-                writeResources = WirdRepository.allAgentResources.filter { it != "ai/activity" }
+                writeResources = WirdRepository.allAgentResources
             )
         }
         _uiState.update { it.copy(ai = it.ai.copy(editingAgent = edited)) }
@@ -1477,7 +1308,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { st ->
                 val validSelected = if (updated.any { it.id == st.ai.selectedAgentId }) st.ai.selectedAgentId else updated.firstOrNull()?.id.orEmpty()
                 st.copy(
-                    appState = st.appState.copy(aiActivity = repository.loadAppState().aiActivity),
                     ai = st.ai.copy(agents = updated, selectedAgentId = validSelected, editingAgent = null)
                 )
             }
@@ -1668,10 +1498,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val reloaded = withContext(Dispatchers.IO) { repository.loadAppState() }
                 updateAppState { reloaded.copy(aiChats = _uiState.value.appState.aiChats) }
-            } else {
-                withContext(Dispatchers.IO) {
-                    repository.appendAiActivity("assistant_change_rejected", targetAction.resource, "", source = "assistant")
-                }
             }
             val nextChats = _uiState.value.appState.aiChats.map { c ->
                 if (c.id != chatId) c

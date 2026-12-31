@@ -2,11 +2,6 @@ package com.wird.ibadah.ui.shell
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -35,16 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -76,7 +66,6 @@ import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.model.CalendarAppointment
 import com.wird.ibadah.model.ChallengeItem
-import com.wird.ibadah.model.ConnectionStatus
 import com.wird.ibadah.model.DailyTask
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
@@ -108,7 +97,6 @@ import com.wird.ibadah.ui.screens.QuranFavoritesScreen
 import com.wird.ibadah.ui.screens.ReflectionsScreen
 import com.wird.ibadah.ui.screens.SettingsScreen
 import com.wird.ibadah.ui.screens.SharesScreen
-import com.wird.ibadah.ui.screens.UsageScreen
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
 import com.wird.ibadah.ui.theme.WirdTheme
@@ -144,15 +132,10 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                     .background(Brush.verticalGradient(listOf(colors.page, colors.page2)))
             ) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val prefs = state.appState.preferences
-                    val useSidebar = when (prefs.desktopMode) {
-                        "always" -> maxWidth >= 600.dp
-                        "off" -> false
-                        else -> maxWidth >= 840.dp
-                    }
+                    val useSidebar = maxWidth >= 840.dp
 
                     Row(modifier = Modifier.fillMaxSize()) {
-                        if (useSidebar && prefs.desktopSidebarSide == "right") {
+                        if (useSidebar) {
                             WirdSidebar(state = state, viewModel = viewModel)
                         }
 
@@ -164,7 +147,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                 WirdTopBar(
                                     state = state,
                                     onBrandClick = { viewModel.navigate(WirdRoute.HOME) },
-                                    onLampClick = { viewModel.showToast(state.connectionStatus.label) },
                                     onSettingsClick = { viewModel.navigate(WirdRoute.SETTINGS) }
                                 )
                             },
@@ -178,7 +160,6 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                 }
                             }
                         ) { innerPadding ->
-                            val contentMaxWidth = if (prefs.desktopContentWidth == "medium") 720.dp else 980.dp
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -188,15 +169,11 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .widthIn(max = contentMaxWidth)
+                                        .widthIn(max = 980.dp)
                                 ) {
                                     WirdRouteHost(state = state, viewModel = viewModel)
                                 }
                             }
-                        }
-
-                        if (useSidebar && prefs.desktopSidebarSide == "left") {
-                            WirdSidebar(state = state, viewModel = viewModel)
                         }
                     }
                 }
@@ -341,23 +318,9 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
 private fun WirdTopBar(
     state: WirdUiState,
     onBrandClick: () -> Unit,
-    onLampClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     val colors = LocalWirdColors.current
-    val pulseTransition = rememberInfiniteTransition(label = "lamp_pulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-        label = "lamp_alpha"
-    )
-    val lampColor = when (state.connectionStatus) {
-        ConnectionStatus.CHECKING -> colors.lampChecking
-        ConnectionStatus.ONLINE -> colors.lampOnline
-        ConnectionStatus.SYNCING -> colors.lampSyncing
-        ConnectionStatus.OFFLINE -> colors.lampOffline
-    }
 
     Surface(
         color = colors.barBg,
@@ -427,31 +390,6 @@ private fun WirdTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onLampClick)
-                    .testTag("connection_lamp_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(lampColor.copy(alpha = 0.2f * pulseAlpha)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .alpha(if (state.connectionStatus == ConnectionStatus.CHECKING || state.connectionStatus == ConnectionStatus.SYNCING) pulseAlpha else 1f)
-                            .clip(CircleShape)
-                            .background(lampColor)
-                    )
-                }
             }
 
             IconButton(
@@ -580,13 +518,10 @@ private fun WirdSidebar(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
-    val prefs = state.appState.preferences
-    val collapsed = prefs.desktopSidebarCollapsed || prefs.desktopNavDisplay == "icons"
-    val width = if (collapsed) 78.dp else 236.dp
 
     Surface(
         modifier = Modifier
-            .width(width)
+            .width(236.dp)
             .fillMaxHeight(),
         color = colors.barBg,
         border = BorderStroke(1.dp, colors.line)
@@ -599,50 +534,12 @@ private fun WirdSidebar(
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!collapsed) {
-                    Text("وِرد · الأقسام", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                }
-                IconButton(
-                    onClick = {
-                        viewModel.updatePreferences { it.copy(desktopSidebarCollapsed = !it.desktopSidebarCollapsed) }
-                    }
-                ) {
-                    Icon(
-                        imageVector = if (collapsed) Icons.AutoMirrored.Outlined.KeyboardArrowLeft else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = "طي الشريط الجانبي",
-                        tint = colors.muted
-                    )
-                }
-            }
-            if (!collapsed && prefs.desktopQuickSections.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    prefs.desktopQuickSections.take(4).forEach { id ->
-                        val r = WirdRoute.fromId(id)
-                        Surface(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { viewModel.navigate(r) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (state.currentRoute == r) colors.accentSoft else colors.surfaceStrong,
-                            border = BorderStroke(1.dp, colors.line)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(glyphIcon(r.glyph), contentDescription = r.label, tint = colors.gold, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(color = colors.line)
-            }
+            Text(
+                text = "وِرد · الأقسام",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.ink,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -661,8 +558,7 @@ private fun WirdSidebar(
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.Start
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = glyphIcon(route.glyph),
@@ -670,16 +566,14 @@ private fun WirdSidebar(
                                 tint = if (active) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.muted,
                                 modifier = Modifier.size(20.dp)
                             )
-                            if (!collapsed) {
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = route.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (active) colors.ink else colors.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = route.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (active) colors.ink else colors.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -707,7 +601,6 @@ private fun WirdRouteHost(
         WirdRoute.SHARES -> SharesScreen(state, viewModel)
         WirdRoute.AI_ASSISTANT -> AiAssistantScreen(state, viewModel)
         WirdRoute.HADITHS -> HadithsScreen(state, viewModel)
-        WirdRoute.USAGE -> UsageScreen(state, viewModel)
         WirdRoute.PRIVATE_WORSHIP -> PrivateWorshipScreen(state, viewModel)
         WirdRoute.PROFILE -> ProfileScreen(state, viewModel)
         WirdRoute.SETTINGS -> SettingsScreen(state, viewModel)

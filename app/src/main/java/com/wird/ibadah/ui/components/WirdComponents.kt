@@ -575,14 +575,17 @@ fun WirdEmptyState(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(colors.accentSoft)
-                    .border(1.dp, colors.accent.copy(alpha = 0.28f), CircleShape),
+                    .background(
+                        if (colors.isDark) Color.White.copy(alpha = 0.06f)
+                        else Color(0xFF171C1B).copy(alpha = 0.05f)
+                    )
+                    .border(1.dp, colors.line, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (colors.isDark) colors.accent else colors.accentDeep,
+                    tint = if (colors.isDark) colors.ink.copy(alpha = 0.9f) else colors.accentDeep,
                     modifier = Modifier.size(26.dp)
                 )
             }

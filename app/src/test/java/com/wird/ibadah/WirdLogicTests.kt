@@ -149,13 +149,35 @@ class WirdLogicTests {
 
     @Test
     fun curatedThematicVersesHaveNoDuplicatesAndNonBlankContent() {
-        val groups = ThematicVerses.embeddedGroups
-        assertTrue(groups.isNotEmpty())
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = WirdRepository(context)
+        val groups = repo.loadBundledThematicVerses()
+        val expectedCounts = mapOf(
+            "أسماء الله وصفاته وعظمته" to 200,
+            "الإيمان والعقيدة" to 100,
+            "الموت والبعث والحساب" to 100,
+            "الوحي والنبوة" to 50,
+            "الشرك والضلال والكفر" to 100,
+            "الأخلاق الحسنة" to 100,
+            "المعاصي والرذائل" to 100,
+            "الأحكام والتشريعات" to 100,
+            "المجتمع والعدالة" to 50,
+            "الأسرة والقرابة" to 50,
+            "الصلاة" to 100,
+            "الصيام والزكاة والحج والعبادات" to 100,
+            "الأنبياء والرسل" to 100
+        )
+        assertEquals(13, groups.size)
+        expectedCounts.forEach { (category, expected) ->
+            val group = groups.firstOrNull { it.category == category }
+            assertTrue("Missing category: $category", group != null)
+            assertEquals("Count mismatch for $category", expected, group!!.verses.size)
+        }
         val allVerses = groups.flatMap { it.verses }
-        assertTrue(allVerses.size >= 50)
-        val uniqueRefs = allVerses.map { "${it.surah}:${it.ayah}" }.toSet()
-        assertEquals(allVerses.size, uniqueRefs.size)
-        assertTrue(allVerses.all { it.text.isNotBlank() && it.surah.isNotBlank() && it.ayah > 0 })
+        assertEquals(1250, allVerses.size)
+        val uniqueRefs = allVerses.map { "${it.surahNumber}:${it.ayah}" }.toSet()
+        assertEquals(1250, uniqueRefs.size)
+        assertTrue(allVerses.all { it.text.isNotBlank() && it.surah.isNotBlank() && it.surahNumber in 1..114 && it.ayah > 0 })
     }
 
     @Test

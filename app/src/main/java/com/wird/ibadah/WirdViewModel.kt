@@ -81,7 +81,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { repository.loadAppState() }
             val hadiths = withContext(Dispatchers.IO) { repository.loadBundledHadiths() }
-            val groups = ThematicVerses.embeddedGroups
+            val bundledVerses = withContext(Dispatchers.IO) { repository.loadBundledThematicVerses() }
+            val groups = if (bundledVerses.isNotEmpty()) bundledVerses else ThematicVerses.embeddedGroups
 
             val syncedLoaded = if (FeatureFlags.ACHIEVEMENTS_ENABLED) {
                 val earned = AchievementEngine.generateAchievements(loaded).filter { it.done }.map { it.id }

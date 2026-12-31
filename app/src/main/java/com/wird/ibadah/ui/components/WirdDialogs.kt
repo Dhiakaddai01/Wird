@@ -153,11 +153,13 @@ fun AllSectionsPickerDialog(
                                     .size(40.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
-                                        if (active) colors.accentDeep else colors.accentSoft.copy(alpha = 0.9f)
+                                        if (active) colors.accentDeep
+                                        else if (colors.isDark) Color.White.copy(alpha = 0.06f)
+                                        else Color(0xFF171C1B).copy(alpha = 0.05f)
                                     )
                                     .border(
                                         width = 1.dp,
-                                        color = if (active) colors.gold.copy(alpha = 0.72f) else colors.accent.copy(alpha = 0.22f),
+                                        color = if (active) colors.gold.copy(alpha = 0.72f) else colors.line,
                                         shape = RoundedCornerShape(12.dp)
                                     ),
                                 contentAlignment = Alignment.Center
@@ -165,7 +167,7 @@ fun AllSectionsPickerDialog(
                                 Icon(
                                     imageVector = glyphIcon(route.glyph, filled = active),
                                     contentDescription = route.label,
-                                    tint = if (active) Color(0xFFF6FBFA) else (if (colors.isDark) colors.accent else colors.accentDeep),
+                                    tint = if (active) Color(0xFFF6FBFA) else colors.ink.copy(alpha = 0.9f),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }

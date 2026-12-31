@@ -1002,7 +1002,7 @@ private fun WirdSidebar(
                             Icon(
                                 imageVector = glyphIcon(route.glyph, filled = active),
                                 contentDescription = route.label,
-                                tint = if (active) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.muted,
+                                tint = if (active) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.ink.copy(alpha = 0.85f),
                                 modifier = Modifier.size(21.dp)
                             )
                             Spacer(Modifier.width(10.dp))

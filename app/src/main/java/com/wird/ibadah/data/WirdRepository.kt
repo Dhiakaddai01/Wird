@@ -187,6 +187,16 @@ class WirdRepository(private val context: Context) {
         }
     }
 
+    // ---- Bundled Curated Thematic Quran Verses ----
+    fun loadBundledThematicVerses(): List<com.wird.ibadah.model.ThematicVerseGroup> {
+        return try {
+            val text = context.assets.open("thematic_verses.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            json.decodeFromString(ListSerializer(com.wird.ibadah.model.ThematicVerseGroup.serializer()), text)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     // ---- Shared Media & Android Share Intent Ingestion ----
     fun sharedMediaFile(id: String): File? {
         if (!id.matches(Regex("[a-f0-9]{32}\\.[a-z0-9]{1,8}"))) return null

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -85,6 +86,10 @@ fun HomeScreen(
     val verseId = "${verse.surah}:${verse.ayah}"
     val isFav = state.appState.quranFavorites.any { it.id == verseId }
     var libraryExpanded by remember { mutableStateOf(false) }
+    var expandedCategories by remember { mutableStateOf(emptySet<String>()) }
+    val favoriteIds = remember(state.appState.quranFavorites) {
+        state.appState.quranFavorites.map { it.id }.toSet()
+    }
 
     val earnedCount = remember(state.appState) {
         if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) AchievementEngine.generateAchievements(state.appState).count { it.done } else 0
@@ -281,8 +286,8 @@ fun HomeScreen(
             }
         }
 
-        // Thematic Quran Verse Library Accordion
-        item {
+        // Thematic Quran Verse Library Header
+        item(key = "thematic_library_header") {
             WirdGlassCard {
                 Row(
                     modifier = Modifier
@@ -328,21 +333,120 @@ fun HomeScreen(
                     Icon(
                         imageVector = if (libraryExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                         contentDescription = if (libraryExpanded) "طي المكتبة" else "عرض المكتبة",
-                        tint = colors.accent
+                        tint = colors.ink.copy(alpha = 0.85f)
                     )
                 }
+            }
+        }
 
-                AnimatedVisibility(visible = libraryExpanded) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HorizontalDivider(color = colors.line)
-                        state.thematicGroups.forEach { group ->
-                            ThematicCategorySection(
-                                category = group.category,
-                                glyph = group.glyph,
-                                verses = group.verses,
-                                favorites = state.appState.quranFavorites.map { it.id }.toSet(),
-                                onToggleFavorite = viewModel::toggleVerseFavorite
+        if (libraryExpanded) {
+            state.thematicGroups.forEach { group ->
+                val catExpanded = group.category in expandedCategories
+                item(key = "thematic_cat_${group.category}") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceStrong.copy(alpha = 0.88f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (catExpanded) colors.gold.copy(alpha = 0.55f) else colors.line
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clickable {
+                                    expandedCategories = if (catExpanded) {
+                                        expandedCategories - group.category
+                                    } else {
+                                        expandedCategories + group.category
+                                    }
+                                }
+                                .testTag("thematic_cat_toggle_${group.category}")
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = glyphIcon(group.glyph),
+                                    contentDescription = group.category,
+                                    tint = colors.gold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = group.category,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "(${ArabicFormatting.number(group.verses.size)})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted
+                                )
+                            }
+                            Icon(
+                                imageVector = if (catExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
+                                contentDescription = group.category,
+                                tint = colors.muted
                             )
+                        }
+                    }
+                }
+
+                if (catExpanded) {
+                    items(
+                        items = group.verses,
+                        key = { v -> "verse_${group.category}_${v.surahNumber}_${v.ayah}" }
+                    ) { v ->
+                        val ref = "${v.surah}:${v.ayah}"
+                        val fav = ref in favoriteIds
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 8.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.page.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, colors.line)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "﴿ ${v.text} ﴾",
+                                        fontFamily = AmiriFontFamily,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "سورة ${v.surah} · آية ${ArabicFormatting.number(v.ayah)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (colors.isDark) colors.accent else colors.accentDeep
+                                    )
+                                }
+                                IconButton(onClick = { viewModel.toggleVerseFavorite(ref) }) {
+                                    Icon(
+                                        imageVector = if (fav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
+                                        contentDescription = "تبديل المفضلة",
+                                        tint = if (fav) colors.danger else colors.muted
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -428,89 +532,6 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ThematicCategorySection(
-    category: String,
-    glyph: String,
-    verses: List<com.wird.ibadah.model.QuranVerse>,
-    favorites: Set<String>,
-    onToggleFavorite: (String) -> Unit
-) {
-    val colors = LocalWirdColors.current
-    var expanded by remember { mutableStateOf(false) }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surfaceStrong.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, colors.line)
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(glyphIcon(glyph), contentDescription = category, tint = colors.gold, modifier = Modifier.size(20.dp))
-                    Text(category, style = MaterialTheme.typography.titleSmall, color = colors.ink)
-                    Text("(${ArabicFormatting.number(verses.size)})", style = MaterialTheme.typography.labelSmall, color = colors.muted)
-                }
-                Icon(
-                    imageVector = if (expanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
-                    contentDescription = category,
-                    tint = colors.muted
-                )
-            }
-            AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    verses.forEach { v ->
-                        val ref = "${v.surah}:${v.ayah}"
-                        val fav = ref in favorites
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.page.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, colors.line)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("﴿ ${v.text} ﴾", fontFamily = AmiriFontFamily, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
-                                    Text(
-                                        text = "سورة ${v.surah} · آية ${ArabicFormatting.number(v.ayah)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.accent
-                                    )
-                                }
-                                IconButton(onClick = { onToggleFavorite(ref) }) {
-                                    Icon(
-                                        imageVector = if (fav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
-                                        contentDescription = "تبديل المفضلة",
-                                        tint = if (fav) colors.danger else colors.muted
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun HomeShortcutCard(
     route: WirdRoute,
     subtitle: String,
@@ -547,14 +568,17 @@ private fun HomeShortcutCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(colors.accentSoft)
-                    .border(1.dp, colors.accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
+                    .background(
+                        if (colors.isDark) Color.White.copy(alpha = 0.06f)
+                        else Color(0xFF171C1B).copy(alpha = 0.05f)
+                    )
+                    .border(1.dp, colors.line, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = glyphIcon(route.glyph, filled = false),
                     contentDescription = route.label,
-                    tint = if (colors.isDark) colors.accent else colors.accentDeep,
+                    tint = colors.ink.copy(alpha = 0.9f),
                     modifier = Modifier.size(22.dp)
                 )
             }

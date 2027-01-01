@@ -1,0 +1,25 @@
+# Signing keys & local secrets (NEVER commit!)
+*.jks
+*.p12
+*.pfx
+*-release.keystore
+keystore.properties
+.env
+.env.*
+!.env.example
+
+# Build outputs & caches
+.gradle/
+build/
+app/build/
+.kotlin/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.build-outputs/
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -6,21 +6,21 @@ import android.content.Context
 import android.content.Intent
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
-import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.state.updateAppWidgetState
-import com.wird.ibadah.MainActivity
 import com.wird.ibadah.data.WirdRepository
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DuaTrackingLogic
 import com.wird.ibadah.domain.ThematicVerses
 import com.wird.ibadah.model.DhikrCounter
+import com.wird.ibadah.model.QuranVerse
 import com.wird.ibadah.system.HapticsHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 
@@ -29,15 +29,32 @@ object WirdWidgetKeys {
     val REVISION = longPreferencesKey("wird_widget_revision")
 }
 
+private val widgetMutationMutex = Mutex()
+
 object WirdWidgetUpdater {
 
-    fun openAppAction(context: Context, routeId: String): Action {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
-            putExtra(WirdWidgetKeys.EXTRA_OPEN_ROUTE, routeId)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    /**
+     * Builds a direct system share sheet intent for a verse so Android 12–16
+     * never blocks it as a background ActionCallback trampoline.
+     */
+    fun buildShareVerseIntent(verse: QuranVerse): Intent {
+        val text = buildString {
+            append("﴿")
+            append(verse.text.trim())
+            append("﴾\n")
+            append("سورة ")
+            append(verse.surah)
+            append(" • آية ")
+            append(ArabicFormatting.number(verse.ayah))
+            append("\n— من تطبيق وِرد")
         }
-        return actionStartActivity(intent)
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        return Intent.createChooser(sendIntent, "مشاركة الآية").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
     }
 
     suspend fun updateAll(context: Context) {
@@ -90,7 +107,12 @@ class NextVerseAction : ActionCallback {
         parameters: ActionParameters
     ) {
         withContext(Dispatchers.IO) {
-            WirdWidgetDataLoader.advanceVerse(context)
+            widgetMutationMutex.withLock {
+                WirdWidgetDataLoader.advanceVerse(context)
+                val repo = WirdRepository(context.applicationContext)
+                val prefs = repo.loadAppState().preferences
+                HapticsHelper(context).vibrate("tap", prefs.haptics)
+            }
         }
         WirdWidgetUpdater.updateAll(context)
     }
@@ -103,45 +125,17 @@ class ToggleVerseFavoriteAction : ActionCallback {
         parameters: ActionParameters
     ) {
         withContext(Dispatchers.IO) {
-            val repo = WirdRepository(context.applicationContext)
-            val snap = WirdWidgetDataLoader.currentVerseSnapshot(context)
-            val state = repo.loadAppState()
-            val updated = ThematicVerses.toggleFavorite(state.quranFavorites, snap.verse)
-            repo.saveQuranFavorites(updated)
-            HapticsHelper(context).vibrate("favorite", state.preferences.haptics)
-            WirdWidgetSyncBus.notifyChanged()
+            widgetMutationMutex.withLock {
+                val repo = WirdRepository(context.applicationContext)
+                val snap = WirdWidgetDataLoader.currentVerseSnapshot(context)
+                val state = repo.loadAppState()
+                val updated = ThematicVerses.toggleFavorite(state.quranFavorites, snap.verse)
+                repo.saveQuranFavorites(updated)
+                HapticsHelper(context).vibrate("favorite", state.preferences.haptics)
+                WirdWidgetSyncBus.notifyChanged()
+            }
         }
         WirdWidgetUpdater.updateAll(context)
-    }
-}
-
-class ShareVerseAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters
-    ) {
-        val snap = withContext(Dispatchers.IO) {
-            WirdWidgetDataLoader.currentVerseSnapshot(context)
-        }
-        val text = buildString {
-            append("﴿")
-            append(snap.verse.text.trim())
-            append("﴾\n")
-            append("سورة ")
-            append(snap.verse.surah)
-            append(" • آية ")
-            append(ArabicFormatting.number(snap.verse.ayah))
-            append("\n— من تطبيق وِرد")
-        }
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        val chooser = Intent.createChooser(shareIntent, "مشاركة الآية").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(chooser) }
     }
 }
 
@@ -152,7 +146,12 @@ class NextDuaAction : ActionCallback {
         parameters: ActionParameters
     ) {
         withContext(Dispatchers.IO) {
-            WirdWidgetDataLoader.advanceDua(context)
+            widgetMutationMutex.withLock {
+                WirdWidgetDataLoader.advanceDua(context)
+                val repo = WirdRepository(context.applicationContext)
+                val prefs = repo.loadAppState().preferences
+                HapticsHelper(context).vibrate("tap", prefs.haptics)
+            }
         }
         WirdWidgetUpdater.updateAll(context)
     }
@@ -165,20 +164,22 @@ class MarkDuaReadAction : ActionCallback {
         parameters: ActionParameters
     ) {
         withContext(Dispatchers.IO) {
-            val repo = WirdRepository(context.applicationContext)
-            val snap = WirdWidgetDataLoader.currentDuaSnapshot(context)
-            val dua = snap.dua ?: return@withContext
-            val state = repo.loadAppState()
-            val now = Instant.now()
-            val updatedReadings = DuaTrackingLogic.recordDuaRead(state.duaReadings, dua.id, now)
-            val updatedDuas = state.duaItems.map { item ->
-                if (item.id == dua.id) item.copy(readCount = item.readCount + 1, lastReadAt = now.toString())
-                else item
+            widgetMutationMutex.withLock {
+                val repo = WirdRepository(context.applicationContext)
+                val snap = WirdWidgetDataLoader.currentDuaSnapshot(context)
+                val dua = snap.dua ?: return@withLock
+                val state = repo.loadAppState()
+                val now = Instant.now()
+                val updatedReadings = DuaTrackingLogic.recordDuaRead(state.duaReadings, dua.id, now)
+                val updatedDuas = state.duaItems.map { item ->
+                    if (item.id == dua.id) item.copy(readCount = item.readCount + 1, lastReadAt = now.toString())
+                    else item
+                }
+                repo.saveDuaReadings(updatedReadings)
+                repo.saveDuaItems(updatedDuas)
+                HapticsHelper(context).vibrate("success", state.preferences.haptics)
+                WirdWidgetSyncBus.notifyChanged()
             }
-            repo.saveDuaReadings(updatedReadings)
-            repo.saveDuaItems(updatedDuas)
-            HapticsHelper(context).vibrate("success", state.preferences.haptics)
-            WirdWidgetSyncBus.notifyChanged()
         }
         WirdWidgetUpdater.updateAll(context)
     }
@@ -190,53 +191,54 @@ class IncrementDhikrAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        val hitGoal = withContext(Dispatchers.IO) {
-            val repo = WirdRepository(context.applicationContext)
-            val state = repo.loadAppState()
-            val today = ArabicFormatting.todayKey()
-            WirdWidgetPrefs.clearResetArm(context)
+        withContext(Dispatchers.IO) {
+            widgetMutationMutex.withLock {
+                val repo = WirdRepository(context.applicationContext)
+                val state = repo.loadAppState()
+                val today = ArabicFormatting.todayKey()
+                WirdWidgetPrefs.clearResetArm(context)
 
-            val counters = if (state.dhikrCounters.isEmpty()) {
-                val starter = DhikrCounter(
-                    id = "counter-starter-widget",
-                    name = "سبحان الله وبحمده",
-                    goal = 33,
-                    count = 0,
-                    total = 0,
+                val counters = if (state.dhikrCounters.isEmpty()) {
+                    val starter = DhikrCounter(
+                        id = "counter-starter-widget",
+                        name = "سبحان الله وبحمده",
+                        goal = 33,
+                        count = 0,
+                        total = 0,
+                        day = today,
+                        createdAt = Instant.now().toString()
+                    )
+                    WirdWidgetPrefs.setDhikrId(context, starter.id)
+                    listOf(starter)
+                } else {
+                    state.dhikrCounters
+                }
+
+                val selectedId = WirdWidgetPrefs.getDhikrId(context)
+                val activeIdx = counters.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
+                val active = counters[activeIdx]
+                val goal = active.goal.coerceAtLeast(1)
+                val newCount = active.count + 1
+                val reachedGoal = newCount == goal || (active.count >= goal && newCount % goal == 0)
+
+                val updatedDates = if (today in active.activityDates) active.activityDates else active.activityDates + today
+                val updatedCounter = active.copy(
+                    count = newCount,
+                    total = active.total + 1,
                     day = today,
-                    createdAt = Instant.now().toString()
+                    activityDates = updatedDates
                 )
-                WirdWidgetPrefs.setDhikrId(context, starter.id)
-                listOf(starter)
-            } else {
-                state.dhikrCounters
+                val updatedCounters = counters.toMutableList().apply { set(activeIdx, updatedCounter) }
+                val updatedDailyTotals = state.dhikrDailyTotals.toMutableMap().apply {
+                    put(today, (this[today] ?: 0) + 1)
+                }
+
+                repo.saveDhikrCounters(updatedCounters)
+                repo.saveDhikrDailyTotals(updatedDailyTotals)
+                WirdWidgetPrefs.setDhikrId(context, updatedCounter.id)
+                WirdWidgetSyncBus.notifyChanged()
+                HapticsHelper(context).vibrate(if (reachedGoal) "success" else "count", state.preferences.haptics)
             }
-
-            val selectedId = WirdWidgetPrefs.getDhikrId(context)
-            val activeIdx = counters.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
-            val active = counters[activeIdx]
-            val goal = active.goal.coerceAtLeast(1)
-            val newCount = active.count + 1
-            val reachedGoal = newCount == goal || (active.count >= goal && newCount % goal == 0)
-
-            val updatedDates = if (today in active.activityDates) active.activityDates else active.activityDates + today
-            val updatedCounter = active.copy(
-                count = newCount,
-                total = active.total + 1,
-                day = today,
-                activityDates = updatedDates
-            )
-            val updatedCounters = counters.toMutableList().apply { set(activeIdx, updatedCounter) }
-            val updatedDailyTotals = state.dhikrDailyTotals.toMutableMap().apply {
-                put(today, (this[today] ?: 0) + 1)
-            }
-
-            repo.saveDhikrCounters(updatedCounters)
-            repo.saveDhikrDailyTotals(updatedDailyTotals)
-            WirdWidgetPrefs.setDhikrId(context, updatedCounter.id)
-            WirdWidgetSyncBus.notifyChanged()
-            HapticsHelper(context).vibrate(if (reachedGoal) "success" else "count", state.preferences.haptics)
-            reachedGoal
         }
         WirdWidgetUpdater.updateAll(context)
     }
@@ -249,13 +251,17 @@ class NextDhikrAction : ActionCallback {
         parameters: ActionParameters
     ) {
         withContext(Dispatchers.IO) {
-            val repo = WirdRepository(context.applicationContext)
-            val counters = repo.loadAppState().dhikrCounters
-            if (counters.size > 1) {
-                val selectedId = WirdWidgetPrefs.getDhikrId(context)
-                val idx = counters.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
-                val next = counters[(idx + 1) % counters.size]
-                WirdWidgetPrefs.setDhikrId(context, next.id)
+            widgetMutationMutex.withLock {
+                val repo = WirdRepository(context.applicationContext)
+                val state = repo.loadAppState()
+                val counters = state.dhikrCounters
+                if (counters.size > 1) {
+                    val selectedId = WirdWidgetPrefs.getDhikrId(context)
+                    val idx = counters.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
+                    val next = counters[(idx + 1) % counters.size]
+                    WirdWidgetPrefs.setDhikrId(context, next.id)
+                    HapticsHelper(context).vibrate("tap", state.preferences.haptics)
+                }
             }
         }
         WirdWidgetUpdater.updateAll(context)
@@ -268,24 +274,25 @@ class ResetDhikrAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        val didReset = withContext(Dispatchers.IO) {
-            if (!WirdWidgetPrefs.isResetArmed(context)) {
-                WirdWidgetPrefs.armReset(context, 4500L)
-                false
-            } else {
-                WirdWidgetPrefs.clearResetArm(context)
+        withContext(Dispatchers.IO) {
+            widgetMutationMutex.withLock {
                 val repo = WirdRepository(context.applicationContext)
                 val state = repo.loadAppState()
-                if (state.dhikrCounters.isEmpty()) return@withContext false
-                val selectedId = WirdWidgetPrefs.getDhikrId(context)
-                val idx = state.dhikrCounters.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
-                val updated = state.dhikrCounters.toMutableList().apply {
-                    set(idx, get(idx).copy(count = 0))
+                if (!WirdWidgetPrefs.isResetArmed(context)) {
+                    WirdWidgetPrefs.armReset(context, 4500L)
+                    HapticsHelper(context).vibrate("tap", state.preferences.haptics)
+                } else {
+                    WirdWidgetPrefs.clearResetArm(context)
+                    if (state.dhikrCounters.isEmpty()) return@withLock
+                    val selectedId = WirdWidgetPrefs.getDhikrId(context)
+                    val idx = state.dhikrCounters.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
+                    val updated = state.dhikrCounters.toMutableList().apply {
+                        set(idx, get(idx).copy(count = 0))
+                    }
+                    repo.saveDhikrCounters(updated)
+                    WirdWidgetSyncBus.notifyChanged()
+                    HapticsHelper(context).vibrate("tap", state.preferences.haptics)
                 }
-                repo.saveDhikrCounters(updated)
-                WirdWidgetSyncBus.notifyChanged()
-                HapticsHelper(context).vibrate("tap", state.preferences.haptics)
-                true
             }
         }
         WirdWidgetUpdater.updateAll(context)
@@ -299,8 +306,12 @@ class ToggleUnifiedModeAction : ActionCallback {
         parameters: ActionParameters
     ) {
         withContext(Dispatchers.IO) {
-            val current = WirdWidgetPrefs.getUnifiedMode(context)
-            WirdWidgetPrefs.setUnifiedMode(context, if (current == "verse") "dua" else "verse")
+            widgetMutationMutex.withLock {
+                val current = WirdWidgetPrefs.getUnifiedMode(context)
+                WirdWidgetPrefs.setUnifiedMode(context, if (current == "verse") "dua" else "verse")
+                val repo = WirdRepository(context.applicationContext)
+                HapticsHelper(context).vibrate("tap", repo.loadAppState().preferences.haptics)
+            }
         }
         WirdWidgetUpdater.updateAll(context)
     }

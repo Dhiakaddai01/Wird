@@ -3,6 +3,7 @@ package com.wird.ibadah.widget
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +26,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -40,9 +42,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.wird.ibadah.R
 import com.wird.ibadah.domain.ArabicFormatting
-import com.wird.ibadah.model.WirdRoute
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 class DhikrGlanceWidget : GlanceAppWidget() {
 
@@ -50,102 +50,111 @@ class DhikrGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Responsive(
         setOf(
-            DpSize(130.dp, 120.dp), // Square circular ring card (2x2)
-            DpSize(250.dp, 64.dp),  // Sleek horizontal strip (4x1)
-            DpSize(250.dp, 120.dp)  // Wide ring + details card (4x2)
+            DpSize(130.dp, 120.dp),
+            DpSize(250.dp, 64.dp),
+            DpSize(250.dp, 120.dp)
         )
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snap = withContext(Dispatchers.IO) {
-            WirdWidgetDataLoader.currentDhikrSnapshot(context)
-        }
-        val isDark = WidgetPalette.isSystemDark(context)
-        // Render ring bitmap once outside SizeMode.Responsive buckets
-        val ringBitmap = WidgetPalette.renderDhikrRingBitmap(
-            count = snap.counter.count,
-            goal = snap.counter.goal,
-            isDark = isDark,
-            sizePx = 192
-        )
         provideContent {
-            currentState<Preferences>()[WirdWidgetKeys.REVISION]
-            DhikrWidgetContent(
-                context = context,
-                snap = snap,
-                ringBitmap = ringBitmap
-            )
+            val revision = currentState<Preferences>()[WirdWidgetKeys.REVISION] ?: 0L
+            val renderData = remember(revision) {
+                val snap = WirdWidgetDataLoader.currentDhikrSnapshot(context)
+                val palette = WidgetPalette.colorsFor(context)
+                val scale = WirdWidgetPrefs.getTextScaleFactor(context)
+                val showBorder = WirdWidgetPrefs.isShowBorder(context)
+                val showReset = WirdWidgetPrefs.isShowResetButton(context)
+                val cardBg = WidgetPalette.renderGlassCardBitmap(
+                    isDark = palette.isDark,
+                    opacityPercent = palette.opacityPercent,
+                    showBorder = showBorder
+                )
+                val ringBitmap = WidgetPalette.renderDhikrRingBitmap(
+                    count = snap.counter.count,
+                    goal = snap.counter.goal,
+                    isDark = palette.isDark,
+                    sizePx = 192
+                )
+                DhikrRenderData(snap, palette, scale, showReset, cardBg, ringBitmap)
+            }
+            DhikrWidgetContent(data = renderData)
         }
     }
 }
 
+private data class DhikrRenderData(
+    val snap: DhikrWidgetSnapshot,
+    val palette: WidgetColors,
+    val textScale: Float,
+    val showReset: Boolean,
+    val cardBg: Bitmap,
+    val ringBitmap: Bitmap
+)
+
 @Composable
-private fun DhikrWidgetContent(
-    context: Context,
-    snap: DhikrWidgetSnapshot,
-    ringBitmap: Bitmap
-) {
+private fun DhikrWidgetContent(data: DhikrRenderData) {
     val size = LocalSize.current
     val isStrip = size.height < 95.dp && size.width >= 200.dp
     val isWide = size.width >= 220.dp && !isStrip
 
-    if (isStrip) {
-        DhikrHorizontalStrip(context, snap, ringBitmap)
-    } else if (isWide) {
-        DhikrWideCard(context, snap, ringBitmap)
-    } else {
-        DhikrSquareRingCard(context, snap, ringBitmap)
+    when {
+        isStrip -> DhikrHorizontalStrip(data)
+        isWide -> DhikrWideCard(data)
+        else -> DhikrSquareRingCard(data)
     }
 }
 
 @Composable
-private fun DhikrSquareRingCard(
-    context: Context,
-    snap: DhikrWidgetSnapshot,
-    ringBitmap: Bitmap
-) {
+private fun DhikrSquareRingCard(data: DhikrRenderData) {
+    val snap = data.snap
+    val palette = data.palette
     val counter = snap.counter
     val goal = counter.goal.coerceAtLeast(1)
     val completed = counter.count >= goal
+    val nameSp = (11f * data.textScale).roundToInt().coerceIn(9, 15).sp
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_bg_card))
-            .cornerRadius(26.dp)
-            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .cornerRadius(24.dp)
     ) {
+        Image(
+            provider = ImageProvider(data.cardBg),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.fillMaxSize()
+        )
         Column(
-            modifier = GlanceModifier.fillMaxSize(),
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            // Header row: Dhikr name + tiny swap/reset icon
             Text(
                 text = counter.name,
                 style = TextStyle(
-                    color = if (completed) WidgetPalette.gold else WidgetPalette.ink,
-                    fontSize = 11.sp,
+                    color = if (completed) palette.gold else palette.ink,
+                    fontSize = nameSp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 ),
                 maxLines = 1,
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .clickable(WirdWidgetUpdater.openAppAction(context, WirdRoute.DHIKR.id))
+                modifier = GlanceModifier.fillMaxWidth()
             )
 
             Spacer(modifier = GlanceModifier.height(4.dp))
 
-            // Central interactive ring — tap anywhere on the ring to count!
+            // Dedicated interactive Tasbih ring
             Box(
                 modifier = GlanceModifier
-                    .size(80.dp)
+                    .size(82.dp)
                     .clickable(actionRunCallback<IncrementDhikrAction>()),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    provider = ImageProvider(ringBitmap),
+                    provider = ImageProvider(data.ringBitmap),
                     contentDescription = "تسبيح",
                     modifier = GlanceModifier.fillMaxSize()
                 )
@@ -153,7 +162,7 @@ private fun DhikrSquareRingCard(
                     Text(
                         text = ArabicFormatting.number(counter.count),
                         style = TextStyle(
-                            color = if (completed) WidgetPalette.gold else WidgetPalette.ink,
+                            color = if (completed) palette.gold else palette.ink,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -161,42 +170,43 @@ private fun DhikrSquareRingCard(
                     Text(
                         text = "/ ${ArabicFormatting.number(goal)}",
                         style = TextStyle(
-                            color = WidgetPalette.muted,
+                            color = palette.muted,
                             fontSize = 10.sp
                         )
                     )
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Spacer(modifier = GlanceModifier.height(5.dp))
 
-            // Subtle bottom controls
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                Box(
-                    modifier = GlanceModifier
-                        .size(28.dp)
-                        .background(ImageProvider(R.drawable.widget_bg_pill))
-                        .cornerRadius(9.dp)
-                        .clickable(actionRunCallback<ResetDhikrAction>()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_reset),
-                        contentDescription = if (snap.resetArmed) "اضغط مجدداً للتصفير" else "تصفير",
-                        colorFilter = ColorFilter.tint(
-                            if (snap.resetArmed) WidgetPalette.danger else WidgetPalette.muted
-                        ),
-                        modifier = GlanceModifier.size(13.dp)
-                    )
+                if (data.showReset) {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(34.dp)
+                            .background(palette.pillBg)
+                            .cornerRadius(11.dp)
+                            .clickable(actionRunCallback<ResetDhikrAction>()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_reset),
+                            contentDescription = if (snap.resetArmed) "اضغط مجدداً للتصفير" else "تصفير",
+                            colorFilter = ColorFilter.tint(
+                                if (snap.resetArmed) palette.danger else palette.muted
+                            ),
+                            modifier = GlanceModifier.size(15.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
                     text = if (snap.resetArmed) "تأكيد؟" else "اليوم ${ArabicFormatting.number(snap.todayTotal)}",
                     style = TextStyle(
-                        color = if (snap.resetArmed) WidgetPalette.danger else WidgetPalette.muted,
+                        color = if (snap.resetArmed) palette.danger else palette.muted,
                         fontSize = 9.sp,
                         fontWeight = if (snap.resetArmed) FontWeight.Bold else FontWeight.Normal
                     ),
@@ -205,17 +215,17 @@ private fun DhikrSquareRingCard(
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 Box(
                     modifier = GlanceModifier
-                        .size(28.dp)
-                        .background(ImageProvider(R.drawable.widget_bg_pill))
-                        .cornerRadius(9.dp)
+                        .size(34.dp)
+                        .background(palette.pillBg)
+                        .cornerRadius(11.dp)
                         .clickable(actionRunCallback<NextDhikrAction>()),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_next),
                         contentDescription = "الذكر التالي",
-                        colorFilter = ColorFilter.tint(WidgetPalette.ink),
-                        modifier = GlanceModifier.size(13.dp)
+                        colorFilter = ColorFilter.tint(palette.ink),
+                        modifier = GlanceModifier.size(15.dp)
                     )
                 }
             }
@@ -224,34 +234,38 @@ private fun DhikrSquareRingCard(
 }
 
 @Composable
-private fun DhikrWideCard(
-    context: Context,
-    snap: DhikrWidgetSnapshot,
-    ringBitmap: Bitmap
-) {
+private fun DhikrWideCard(data: DhikrRenderData) {
+    val snap = data.snap
+    val palette = data.palette
     val counter = snap.counter
     val goal = counter.goal.coerceAtLeast(1)
     val completed = counter.count >= goal
+    val titleSp = (15f * data.textScale).roundToInt().coerceIn(12, 20).sp
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_bg_card))
-            .cornerRadius(26.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .cornerRadius(24.dp)
     ) {
+        Image(
+            provider = ImageProvider(data.cardBg),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.fillMaxSize()
+        )
         Row(
-            modifier = GlanceModifier.fillMaxSize(),
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            // Left/Start info & controls
             Column(
                 modifier = GlanceModifier.defaultWeight(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Box(
                     modifier = GlanceModifier
-                        .background(ImageProvider(R.drawable.widget_bg_gold_pill))
+                        .background(palette.goldPillBg)
                         .cornerRadius(10.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
@@ -259,7 +273,7 @@ private fun DhikrWideCard(
                     Text(
                         text = if (completed) "اكتمل الورد" else "المسبحة السريعة",
                         style = TextStyle(
-                            color = WidgetPalette.gold,
+                            color = palette.gold,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Medium
                         ),
@@ -270,56 +284,57 @@ private fun DhikrWideCard(
                 Text(
                     text = counter.name,
                     style = TextStyle(
-                        color = WidgetPalette.ink,
-                        fontSize = 15.sp,
+                        color = palette.ink,
+                        fontSize = titleSp,
                         fontWeight = FontWeight.Bold
                     ),
-                    maxLines = 2,
-                    modifier = GlanceModifier.clickable(WirdWidgetUpdater.openAppAction(context, WirdRoute.DHIKR.id))
+                    maxLines = 2
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = if (snap.resetArmed) "اضغط التصفير مرة أخرى للتأكيد"
                     else "إجمالي اليوم: ${ArabicFormatting.number(snap.todayTotal)}",
                     style = TextStyle(
-                        color = if (snap.resetArmed) WidgetPalette.danger else WidgetPalette.muted,
+                        color = if (snap.resetArmed) palette.danger else palette.muted,
                         fontSize = 10.sp
                     ),
                     maxLines = 1
                 )
                 Spacer(modifier = GlanceModifier.height(8.dp))
                 Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(30.dp)
-                            .background(ImageProvider(R.drawable.widget_bg_pill))
-                            .cornerRadius(10.dp)
-                            .clickable(actionRunCallback<ResetDhikrAction>()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_reset),
-                            contentDescription = "تصفير",
-                            colorFilter = ColorFilter.tint(
-                                if (snap.resetArmed) WidgetPalette.danger else WidgetPalette.muted
-                            ),
-                            modifier = GlanceModifier.size(14.dp)
-                        )
+                    if (data.showReset) {
+                        Box(
+                            modifier = GlanceModifier
+                                .size(36.dp)
+                                .background(palette.pillBg)
+                                .cornerRadius(12.dp)
+                                .clickable(actionRunCallback<ResetDhikrAction>()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                provider = ImageProvider(R.drawable.ic_widget_reset),
+                                contentDescription = "تصفير",
+                                colorFilter = ColorFilter.tint(
+                                    if (snap.resetArmed) palette.danger else palette.muted
+                                ),
+                                modifier = GlanceModifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = GlanceModifier.width(7.dp))
                     }
-                    Spacer(modifier = GlanceModifier.width(6.dp))
                     Box(
                         modifier = GlanceModifier
-                            .size(30.dp)
-                            .background(ImageProvider(R.drawable.widget_bg_pill))
-                            .cornerRadius(10.dp)
+                            .size(36.dp)
+                            .background(palette.pillBg)
+                            .cornerRadius(12.dp)
                             .clickable(actionRunCallback<NextDhikrAction>()),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             provider = ImageProvider(R.drawable.ic_widget_next),
                             contentDescription = "الذكر التالي",
-                            colorFilter = ColorFilter.tint(WidgetPalette.ink),
-                            modifier = GlanceModifier.size(14.dp)
+                            colorFilter = ColorFilter.tint(palette.ink),
+                            modifier = GlanceModifier.size(16.dp)
                         )
                     }
                 }
@@ -327,15 +342,14 @@ private fun DhikrWideCard(
 
             Spacer(modifier = GlanceModifier.width(12.dp))
 
-            // Interactive progress ring
             Box(
                 modifier = GlanceModifier
-                    .size(92.dp)
+                    .size(94.dp)
                     .clickable(actionRunCallback<IncrementDhikrAction>()),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    provider = ImageProvider(ringBitmap),
+                    provider = ImageProvider(data.ringBitmap),
                     contentDescription = "تسبيح",
                     modifier = GlanceModifier.fillMaxSize()
                 )
@@ -343,7 +357,7 @@ private fun DhikrWideCard(
                     Text(
                         text = ArabicFormatting.number(counter.count),
                         style = TextStyle(
-                            color = if (completed) WidgetPalette.gold else WidgetPalette.ink,
+                            color = if (completed) palette.gold else palette.ink,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -351,7 +365,7 @@ private fun DhikrWideCard(
                     Text(
                         text = "/ ${ArabicFormatting.number(goal)}",
                         style = TextStyle(
-                            color = WidgetPalette.muted,
+                            color = palette.muted,
                             fontSize = 11.sp
                         )
                     )
@@ -362,11 +376,9 @@ private fun DhikrWideCard(
 }
 
 @Composable
-private fun DhikrHorizontalStrip(
-    context: Context,
-    snap: DhikrWidgetSnapshot,
-    ringBitmap: Bitmap
-) {
+private fun DhikrHorizontalStrip(data: DhikrRenderData) {
+    val snap = data.snap
+    val palette = data.palette
     val counter = snap.counter
     val goal = counter.goal.coerceAtLeast(1)
     val completed = counter.count >= goal
@@ -374,12 +386,18 @@ private fun DhikrHorizontalStrip(
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_bg_card))
             .cornerRadius(22.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
+        Image(
+            provider = ImageProvider(data.cardBg),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.fillMaxSize()
+        )
         Row(
-            modifier = GlanceModifier.fillMaxSize(),
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
             Box(
@@ -389,29 +407,25 @@ private fun DhikrHorizontalStrip(
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    provider = ImageProvider(ringBitmap),
+                    provider = ImageProvider(data.ringBitmap),
                     contentDescription = "تسبيح",
                     modifier = GlanceModifier.fillMaxSize()
                 )
                 Text(
                     text = ArabicFormatting.number(counter.count),
                     style = TextStyle(
-                        color = if (completed) WidgetPalette.gold else WidgetPalette.ink,
+                        color = if (completed) palette.gold else palette.ink,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
             }
             Spacer(modifier = GlanceModifier.width(10.dp))
-            Column(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(WirdWidgetUpdater.openAppAction(context, WirdRoute.DHIKR.id))
-            ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = counter.name,
                     style = TextStyle(
-                        color = WidgetPalette.ink,
+                        color = palette.ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -420,7 +434,7 @@ private fun DhikrHorizontalStrip(
                 Text(
                     text = "${ArabicFormatting.number(counter.count)} / ${ArabicFormatting.number(goal)} • اليوم ${ArabicFormatting.number(snap.todayTotal)}",
                     style = TextStyle(
-                        color = if (completed) WidgetPalette.gold else WidgetPalette.muted,
+                        color = if (completed) palette.gold else palette.muted,
                         fontSize = 10.sp
                     ),
                     maxLines = 1
@@ -429,33 +443,33 @@ private fun DhikrHorizontalStrip(
             Spacer(modifier = GlanceModifier.width(8.dp))
             Box(
                 modifier = GlanceModifier
-                    .size(34.dp)
-                    .background(ImageProvider(R.drawable.widget_bg_pill))
-                    .cornerRadius(11.dp)
+                    .size(38.dp)
+                    .background(palette.pillBg)
+                    .cornerRadius(12.dp)
                     .clickable(actionRunCallback<NextDhikrAction>()),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_next),
                     contentDescription = "تبديل الذكر",
-                    colorFilter = ColorFilter.tint(WidgetPalette.ink),
-                    modifier = GlanceModifier.size(15.dp)
+                    colorFilter = ColorFilter.tint(palette.ink),
+                    modifier = GlanceModifier.size(16.dp)
                 )
             }
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            Spacer(modifier = GlanceModifier.width(7.dp))
             Box(
                 modifier = GlanceModifier
-                    .size(36.dp)
-                    .background(ImageProvider(R.drawable.widget_bg_accent_pill))
-                    .cornerRadius(12.dp)
+                    .size(40.dp)
+                    .background(palette.accentPillBg)
+                    .cornerRadius(13.dp)
                     .clickable(actionRunCallback<IncrementDhikrAction>()),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_plus),
                     contentDescription = "تسبيحة واحدة",
-                    colorFilter = ColorFilter.tint(WidgetPalette.onAccent),
-                    modifier = GlanceModifier.size(16.dp)
+                    colorFilter = ColorFilter.tint(palette.onAccent),
+                    modifier = GlanceModifier.size(18.dp)
                 )
             }
         }

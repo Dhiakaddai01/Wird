@@ -372,4 +372,76 @@ class WirdLogicTests {
         ring.recycle()
         bar.recycle()
     }
+
+    @Test
+    fun widgetCustomizationAndTransparencyWorkAccurately() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Opacity clamping
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, -25)
+        assertEquals(0, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 150)
+        assertEquals(100, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 50)
+        assertEquals(50, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context))
+
+        // Theme, scale, and visibility toggles
+        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "light")
+        assertEquals("light", com.wird.ibadah.widget.WirdWidgetPrefs.getThemeMode(context))
+        assertFalse(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "dark")
+        assertTrue(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "invalid")
+        assertEquals("auto", com.wird.ibadah.widget.WirdWidgetPrefs.getThemeMode(context))
+
+        com.wird.ibadah.widget.WirdWidgetPrefs.setTextScale(context, "large")
+        assertEquals(1.14f, com.wird.ibadah.widget.WirdWidgetPrefs.getTextScaleFactor(context), 0.001f)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setTextScale(context, "small")
+        assertEquals(0.88f, com.wird.ibadah.widget.WirdWidgetPrefs.getTextScaleFactor(context), 0.001f)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setTextScale(context, "normal")
+
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowBorder(context, false)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowBorder(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowShareButton(context, false)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowShareButton(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowVerseBadge(context, false)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowVerseBadge(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowResetButton(context, false)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowResetButton(context))
+
+        // Reset back to defaults
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowBorder(context, true)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowShareButton(context, true)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowVerseBadge(context, true)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowResetButton(context, true)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 88)
+
+        // Verify card alpha mapping matches requested opacity exactly
+        assertEquals(0, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(0))
+        assertEquals(255, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(100))
+        val halfAlpha = com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(50)
+        assertTrue("Expected ~128 alpha, got $halfAlpha", halfAlpha in 126..130)
+        assertEquals(0, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(-10))
+        assertEquals(255, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(150))
+
+        // Verify GlassCard bitmaps generate cleanly across themes and opacity states
+        val transparentCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
+            isDark = true, opacityPercent = 0, showBorder = false
+        )
+        val opaqueCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
+            isDark = true, opacityPercent = 100, showBorder = true
+        )
+        val halfCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
+            isDark = false, opacityPercent = 50, showBorder = true
+        )
+        assertEquals(320, transparentCard.width)
+        assertEquals(180, transparentCard.height)
+        assertEquals(320, opaqueCard.width)
+        assertEquals(180, opaqueCard.height)
+        assertEquals(320, halfCard.width)
+        assertEquals(180, halfCard.height)
+        transparentCard.recycle()
+        opaqueCard.recycle()
+        halfCard.recycle()
+    }
 }

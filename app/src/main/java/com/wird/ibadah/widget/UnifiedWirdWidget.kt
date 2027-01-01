@@ -3,6 +3,7 @@ package com.wird.ibadah.widget
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,9 +42,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.wird.ibadah.R
 import com.wird.ibadah.domain.ArabicFormatting
-import com.wird.ibadah.model.WirdRoute
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 class UnifiedWirdGlanceWidget : GlanceAppWidget() {
 
@@ -57,58 +56,78 @@ class UnifiedWirdGlanceWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snap = withContext(Dispatchers.IO) {
-            WirdWidgetDataLoader.currentUnifiedSnapshot(context)
-        }
-        val isDark = WidgetPalette.isSystemDark(context)
-        val goal = snap.dhikr.counter.goal.coerceAtLeast(1)
-        val progress = snap.dhikr.counter.count.toFloat() / goal.toFloat()
-        val barBitmap = WidgetPalette.renderProgressBarBitmap(
-            progress = progress,
-            completed = snap.dhikr.counter.count >= goal,
-            isDark = isDark
-        )
         provideContent {
-            currentState<Preferences>()[WirdWidgetKeys.REVISION]
-            UnifiedWirdContent(
-                context = context,
-                snap = snap,
-                barBitmap = barBitmap
-            )
+            val revision = currentState<Preferences>()[WirdWidgetKeys.REVISION] ?: 0L
+            val renderData = remember(revision) {
+                val snap = WirdWidgetDataLoader.currentUnifiedSnapshot(context)
+                val palette = WidgetPalette.colorsFor(context)
+                val scale = WirdWidgetPrefs.getTextScaleFactor(context)
+                val showBorder = WirdWidgetPrefs.isShowBorder(context)
+                val cardBg = WidgetPalette.renderGlassCardBitmap(
+                    isDark = palette.isDark,
+                    opacityPercent = palette.opacityPercent,
+                    showBorder = showBorder
+                )
+                val goal = snap.dhikr.counter.goal.coerceAtLeast(1)
+                val progress = snap.dhikr.counter.count.toFloat() / goal.toFloat()
+                val barBitmap = WidgetPalette.renderProgressBarBitmap(
+                    progress = progress,
+                    completed = snap.dhikr.counter.count >= goal,
+                    isDark = palette.isDark
+                )
+                UnifiedRenderData(snap, palette, scale, cardBg, barBitmap)
+            }
+            UnifiedWirdContent(data = renderData)
         }
     }
 }
 
+private data class UnifiedRenderData(
+    val snap: UnifiedWidgetSnapshot,
+    val palette: WidgetColors,
+    val textScale: Float,
+    val cardBg: Bitmap,
+    val barBitmap: Bitmap
+)
+
 @Composable
-private fun UnifiedWirdContent(
-    context: Context,
-    snap: UnifiedWidgetSnapshot,
-    barBitmap: Bitmap
-) {
+private fun UnifiedWirdContent(data: UnifiedRenderData) {
     val size = LocalSize.current
     val isTall = size.height >= 175.dp
+    val snap = data.snap
+    val palette = data.palette
     val isVerse = snap.mode != "dua"
     val goal = snap.dhikr.counter.goal.coerceAtLeast(1)
     val completed = snap.dhikr.counter.count >= goal
+    val mainSp = ((if (isTall) 14f else 12.5f) * data.textScale).roundToInt().coerceIn(10, 19).sp
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_bg_card))
-            .cornerRadius(26.dp)
-            .padding(horizontal = 13.dp, vertical = 11.dp)
+            .cornerRadius(24.dp)
     ) {
-        Column(modifier = GlanceModifier.fillMaxSize()) {
-            // Top bar: brand label + mode switcher pill (آية / دعاء) + refresh
+        Image(
+            provider = ImageProvider(data.cardBg),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.fillMaxSize()
+        )
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(horizontal = 13.dp, vertical = 11.dp)
+        ) {
+            // Top bar: organized mode toggle + label + clean contextual buttons
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Box(
                     modifier = GlanceModifier
-                        .background(ImageProvider(R.drawable.widget_bg_gold_pill))
-                        .cornerRadius(10.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .height(34.dp)
+                        .background(palette.goldPillBg)
+                        .cornerRadius(12.dp)
+                        .padding(horizontal = 10.dp)
                         .clickable(actionRunCallback<ToggleUnifiedModeAction>()),
                     contentAlignment = Alignment.Center
                 ) {
@@ -116,17 +135,17 @@ private fun UnifiedWirdContent(
                         Text(
                             text = if (isVerse) "آية" else "دعاء",
                             style = TextStyle(
-                                color = WidgetPalette.gold,
-                                fontSize = 10.sp,
+                                color = palette.gold,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         )
-                        Spacer(modifier = GlanceModifier.width(4.dp))
+                        Spacer(modifier = GlanceModifier.width(5.dp))
                         Image(
                             provider = ImageProvider(R.drawable.ic_widget_swap),
                             contentDescription = "تبديل بين آية ودعاء",
-                            colorFilter = ColorFilter.tint(WidgetPalette.gold),
-                            modifier = GlanceModifier.size(11.dp)
+                            colorFilter = ColorFilter.tint(palette.gold),
+                            modifier = GlanceModifier.size(13.dp)
                         )
                     }
                 }
@@ -137,20 +156,19 @@ private fun UnifiedWirdContent(
                     text = if (isVerse) "سورة ${snap.verse.verse.surah} • ${ArabicFormatting.number(snap.verse.verse.ayah)}"
                     else snap.dua.badgeLabel,
                     style = TextStyle(
-                        color = WidgetPalette.muted,
+                        color = palette.muted,
                         fontSize = 10.sp
                     ),
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight()
                 )
 
-                // Contextual action button (Fav for verse / Check for dua)
                 if (isVerse) {
                     Box(
                         modifier = GlanceModifier
-                            .size(28.dp)
-                            .background(ImageProvider(R.drawable.widget_bg_pill))
-                            .cornerRadius(9.dp)
+                            .size(34.dp)
+                            .background(palette.pillBg)
+                            .cornerRadius(11.dp)
                             .clickable(actionRunCallback<ToggleVerseFavoriteAction>()),
                         contentAlignment = Alignment.Center
                     ) {
@@ -160,59 +178,59 @@ private fun UnifiedWirdContent(
                             ),
                             contentDescription = "مفضلة",
                             colorFilter = ColorFilter.tint(
-                                if (snap.verse.isFavorite) WidgetPalette.favorite else WidgetPalette.ink
+                                if (snap.verse.isFavorite) palette.favorite else palette.ink
                             ),
-                            modifier = GlanceModifier.size(13.dp)
+                            modifier = GlanceModifier.size(16.dp)
                         )
                     }
-                    Spacer(modifier = GlanceModifier.width(5.dp))
+                    Spacer(modifier = GlanceModifier.width(6.dp))
                     Box(
                         modifier = GlanceModifier
-                            .size(28.dp)
-                            .background(ImageProvider(R.drawable.widget_bg_pill))
-                            .cornerRadius(9.dp)
+                            .size(34.dp)
+                            .background(palette.pillBg)
+                            .cornerRadius(11.dp)
                             .clickable(actionRunCallback<NextVerseAction>()),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             provider = ImageProvider(R.drawable.ic_widget_refresh),
                             contentDescription = "تبديل الآية",
-                            colorFilter = ColorFilter.tint(WidgetPalette.ink),
-                            modifier = GlanceModifier.size(13.dp)
+                            colorFilter = ColorFilter.tint(palette.ink),
+                            modifier = GlanceModifier.size(16.dp)
                         )
                     }
                 } else {
                     if (snap.dua.hasCustomDuas) {
                         Box(
                             modifier = GlanceModifier
-                                .size(28.dp)
-                                .background(ImageProvider(R.drawable.widget_bg_accent_pill))
-                                .cornerRadius(9.dp)
+                                .size(34.dp)
+                                .background(palette.accentPillBg)
+                                .cornerRadius(11.dp)
                                 .clickable(actionRunCallback<MarkDuaReadAction>()),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
                                 provider = ImageProvider(R.drawable.ic_widget_check),
                                 contentDescription = "تمت القراءة",
-                                colorFilter = ColorFilter.tint(WidgetPalette.onAccent),
-                                modifier = GlanceModifier.size(13.dp)
+                                colorFilter = ColorFilter.tint(palette.onAccent),
+                                modifier = GlanceModifier.size(16.dp)
                             )
                         }
-                        Spacer(modifier = GlanceModifier.width(5.dp))
+                        Spacer(modifier = GlanceModifier.width(6.dp))
                     }
                     Box(
                         modifier = GlanceModifier
-                            .size(28.dp)
-                            .background(ImageProvider(R.drawable.widget_bg_pill))
-                            .cornerRadius(9.dp)
+                            .size(34.dp)
+                            .background(palette.pillBg)
+                            .cornerRadius(11.dp)
                             .clickable(actionRunCallback<NextDuaAction>()),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             provider = ImageProvider(R.drawable.ic_widget_next),
                             contentDescription = "الدعاء التالي",
-                            colorFilter = ColorFilter.tint(WidgetPalette.ink),
-                            modifier = GlanceModifier.size(13.dp)
+                            colorFilter = ColorFilter.tint(palette.ink),
+                            modifier = GlanceModifier.size(16.dp)
                         )
                     }
                 }
@@ -220,25 +238,19 @@ private fun UnifiedWirdContent(
 
             Spacer(modifier = GlanceModifier.height(6.dp))
 
-            // Main spiritual text (Verse or Dua)
+            // Main spiritual text (strictly display-only — never launches the app)
             Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .defaultWeight()
-                    .clickable(
-                        WirdWidgetUpdater.openAppAction(
-                            context,
-                            if (isVerse) WirdRoute.HOME.id else WirdRoute.DUA.id
-                        )
-                    ),
+                    .defaultWeight(),
                 verticalAlignment = Alignment.Vertical.CenterVertically,
                 horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
                 Text(
                     text = if (isVerse) "﴿${snap.verse.verse.text.trim()}﴾" else snap.dua.displayText.trim(),
                     style = TextStyle(
-                        color = WidgetPalette.ink,
-                        fontSize = if (isTall) 14.sp else 12.sp,
+                        color = palette.ink,
+                        fontSize = mainSp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center
                     ),
@@ -252,16 +264,12 @@ private fun UnifiedWirdContent(
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .background(ImageProvider(R.drawable.widget_bg_inner_panel))
+                    .background(palette.innerPanelBg)
                     .cornerRadius(16.dp)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                Column(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .clickable(WirdWidgetUpdater.openAppAction(context, WirdRoute.DHIKR.id))
-                ) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
                     Row(
                         modifier = GlanceModifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Vertical.CenterVertically
@@ -269,7 +277,7 @@ private fun UnifiedWirdContent(
                         Text(
                             text = snap.dhikr.counter.name,
                             style = TextStyle(
-                                color = if (completed) WidgetPalette.gold else WidgetPalette.ink,
+                                color = if (completed) palette.gold else palette.ink,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             ),
@@ -280,7 +288,7 @@ private fun UnifiedWirdContent(
                         Text(
                             text = "${ArabicFormatting.number(snap.dhikr.counter.count)} / ${ArabicFormatting.number(goal)}",
                             style = TextStyle(
-                                color = if (completed) WidgetPalette.gold else WidgetPalette.accent,
+                                color = if (completed) palette.gold else palette.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -288,7 +296,7 @@ private fun UnifiedWirdContent(
                     }
                     Spacer(modifier = GlanceModifier.height(5.dp))
                     Image(
-                        provider = ImageProvider(barBitmap),
+                        provider = ImageProvider(data.barBitmap),
                         contentDescription = "تقدم الذكر",
                         contentScale = ContentScale.FillBounds,
                         modifier = GlanceModifier
@@ -302,35 +310,35 @@ private fun UnifiedWirdContent(
 
                 Box(
                     modifier = GlanceModifier
-                        .size(30.dp)
-                        .background(ImageProvider(R.drawable.widget_bg_pill))
-                        .cornerRadius(10.dp)
+                        .size(34.dp)
+                        .background(palette.pillBg)
+                        .cornerRadius(11.dp)
                         .clickable(actionRunCallback<NextDhikrAction>()),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_next),
                         contentDescription = "تبديل الذكر",
-                        colorFilter = ColorFilter.tint(WidgetPalette.ink),
-                        modifier = GlanceModifier.size(13.dp)
+                        colorFilter = ColorFilter.tint(palette.ink),
+                        modifier = GlanceModifier.size(15.dp)
                     )
                 }
 
-                Spacer(modifier = GlanceModifier.width(6.dp))
+                Spacer(modifier = GlanceModifier.width(7.dp))
 
                 Box(
                     modifier = GlanceModifier
-                        .size(34.dp)
-                        .background(ImageProvider(R.drawable.widget_bg_accent_pill))
-                        .cornerRadius(11.dp)
+                        .size(38.dp)
+                        .background(palette.accentPillBg)
+                        .cornerRadius(12.dp)
                         .clickable(actionRunCallback<IncrementDhikrAction>()),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_plus),
                         contentDescription = "تسبيحة واحدة",
-                        colorFilter = ColorFilter.tint(WidgetPalette.onAccent),
-                        modifier = GlanceModifier.size(15.dp)
+                        colorFilter = ColorFilter.tint(palette.onAccent),
+                        modifier = GlanceModifier.size(18.dp)
                     )
                 }
             }

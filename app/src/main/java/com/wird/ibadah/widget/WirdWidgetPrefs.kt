@@ -15,6 +15,15 @@ object WirdWidgetPrefs {
     private const val KEY_RESET_ARMED_UNTIL = "reset_armed_until"
     private const val KEY_REVISION = "revision"
 
+    // Visual & layout customization keys
+    private const val KEY_OPACITY_PERCENT = "opacity_percent" // 0 (fully transparent) .. 100 (solid)
+    private const val KEY_THEME_MODE = "theme_mode"           // "auto", "dark", "light"
+    private const val KEY_TEXT_SCALE = "text_scale"           // "small", "normal", "large"
+    private const val KEY_SHOW_BORDER = "show_border"
+    private const val KEY_SHOW_VERSE_BADGE = "show_verse_badge"
+    private const val KEY_SHOW_SHARE_BUTTON = "show_share_button"
+    private const val KEY_SHOW_RESET_BUTTON = "show_reset_button"
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -57,13 +66,57 @@ object WirdWidgetPrefs {
         return prefs(context).getLong(KEY_RESET_ARMED_UNTIL, 0L) > nowMillis
     }
 
-    fun armReset(context: Context, durationMs: Long = 4000L) {
+    fun armReset(context: Context, durationMs: Long = 4500L) {
         prefs(context).edit { putLong(KEY_RESET_ARMED_UNTIL, System.currentTimeMillis() + durationMs) }
     }
 
     fun clearResetArm(context: Context) {
         prefs(context).edit { putLong(KEY_RESET_ARMED_UNTIL, 0L) }
     }
+
+    // ---- Customization getters/setters ----
+    fun getOpacityPercent(context: Context): Int =
+        prefs(context).getInt(KEY_OPACITY_PERCENT, 88).coerceIn(0, 100)
+
+    fun setOpacityPercent(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_OPACITY_PERCENT, value.coerceIn(0, 100)) }
+    }
+
+    fun getThemeMode(context: Context): String =
+        prefs(context).getString(KEY_THEME_MODE, "auto") ?: "auto"
+
+    fun setThemeMode(context: Context, mode: String) {
+        val safe = if (mode in setOf("auto", "dark", "light")) mode else "auto"
+        prefs(context).edit { putString(KEY_THEME_MODE, safe) }
+    }
+
+    fun getTextScale(context: Context): String =
+        prefs(context).getString(KEY_TEXT_SCALE, "normal") ?: "normal"
+
+    fun setTextScale(context: Context, scale: String) {
+        val safe = if (scale in setOf("small", "normal", "large")) scale else "normal"
+        prefs(context).edit { putString(KEY_TEXT_SCALE, safe) }
+    }
+
+    fun getTextScaleFactor(context: Context): Float = when (getTextScale(context)) {
+        "small" -> 0.88f
+        "large" -> 1.14f
+        else -> 1.0f
+    }
+
+    fun isShowBorder(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_BORDER, true)
+    fun setShowBorder(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_BORDER, show) }
+
+    fun isShowVerseBadge(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_VERSE_BADGE, true)
+    fun setShowVerseBadge(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_VERSE_BADGE, show) }
+
+    fun isShowShareButton(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_SHARE_BUTTON, true)
+    fun setShowShareButton(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_SHARE_BUTTON, show) }
+
+    fun isShowResetButton(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_RESET_BUTTON, true)
+    fun setShowResetButton(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_RESET_BUTTON, show) }
+
+    fun getRevision(context: Context): Long = prefs(context).getLong(KEY_REVISION, 0L)
 
     fun bumpRevision(context: Context): Long {
         val next = prefs(context).getLong(KEY_REVISION, 0L) + 1L

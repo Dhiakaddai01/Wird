@@ -4,33 +4,150 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.ui.graphics.Color
-import androidx.glance.color.ColorProvider
+import androidx.glance.unit.ColorProvider as GlanceColorProvider
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
-object WidgetPalette {
-    val ink = ColorProvider(day = Color(0xFF102420), night = Color(0xFFF0F4F1))
-    val muted = ColorProvider(day = Color(0xFF536B64), night = Color(0xFFA0B3AC))
-    val accent = ColorProvider(day = Color(0xFF176657), night = Color(0xFF8ED9C1))
-    val onAccent = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFFF6FBF9))
-    val gold = ColorProvider(day = Color(0xFF9C7628), night = Color(0xFFD9B66D))
-    val danger = ColorProvider(day = Color(0xFFB34038), night = Color(0xFFEA847B))
-    val favorite = ColorProvider(day = Color(0xFFC24A4E), night = Color(0xFFEB7D82))
-    val subtleDivider = ColorProvider(day = Color(0x1F102420), night = Color(0x22FFFFFF))
+data class WidgetColors(
+    val isDark: Boolean,
+    val opacityPercent: Int,
+    val ink: GlanceColorProvider,
+    val muted: GlanceColorProvider,
+    val accent: GlanceColorProvider,
+    val onAccent: GlanceColorProvider,
+    val gold: GlanceColorProvider,
+    val danger: GlanceColorProvider,
+    val favorite: GlanceColorProvider,
+    val pillBg: GlanceColorProvider,
+    val accentPillBg: GlanceColorProvider,
+    val goldPillBg: GlanceColorProvider,
+    val innerPanelBg: GlanceColorProvider
+)
 
-    fun isSystemDark(context: Context): Boolean {
-        val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return mode == Configuration.UI_MODE_NIGHT_YES
+object WidgetPalette {
+
+    fun resolveIsDark(context: Context): Boolean {
+        return when (WirdWidgetPrefs.getThemeMode(context)) {
+            "dark" -> true
+            "light" -> false
+            else -> {
+                val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                mode == Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+    }
+
+    fun colorsFor(context: Context): WidgetColors {
+        val isDark = resolveIsDark(context)
+        val opacity = WirdWidgetPrefs.getOpacityPercent(context)
+        // Subtle pill contrast boost when background becomes very transparent so buttons stay crisp
+        val pillBoost = if (opacity < 40) 0.16f else 0.0f
+        return if (isDark) {
+            WidgetColors(
+                isDark = true,
+                opacityPercent = opacity,
+                ink = GlanceColorProvider(Color(0xFFF3F6F4)),
+                muted = GlanceColorProvider(Color(0xFFA9BCB5)),
+                accent = GlanceColorProvider(Color(0xFF8ED9C1)),
+                onAccent = GlanceColorProvider(Color(0xFFF7FCFA)),
+                gold = GlanceColorProvider(Color(0xFFDDBB72)),
+                danger = GlanceColorProvider(Color(0xFFEF8C83)),
+                favorite = GlanceColorProvider(Color(0xFFEF7F86)),
+                pillBg = GlanceColorProvider(Color(0xFFFFFFFF).copy(alpha = (0.14f + pillBoost).coerceAtMost(0.36f))),
+                accentPillBg = GlanceColorProvider(Color(0xFF1F7464).copy(alpha = 0.94f)),
+                goldPillBg = GlanceColorProvider(Color(0xFFDDBB72).copy(alpha = (0.16f + pillBoost * 0.5f).coerceAtMost(0.30f))),
+                innerPanelBg = GlanceColorProvider(Color(0xFF061110).copy(alpha = ((opacity / 100f) * 0.42f + 0.14f).coerceIn(0.14f, 0.56f)))
+            )
+        } else {
+            WidgetColors(
+                isDark = false,
+                opacityPercent = opacity,
+                ink = GlanceColorProvider(Color(0xFF102420)),
+                muted = GlanceColorProvider(Color(0xFF4F6760)),
+                accent = GlanceColorProvider(Color(0xFF166153)),
+                onAccent = GlanceColorProvider(Color(0xFFFFFFFF)),
+                gold = GlanceColorProvider(Color(0xFF936F24)),
+                danger = GlanceColorProvider(Color(0xFFB33E36)),
+                favorite = GlanceColorProvider(Color(0xFFC2484E)),
+                pillBg = GlanceColorProvider(Color(0xFF123C34).copy(alpha = (0.09f + pillBoost * 0.6f).coerceAtMost(0.24f))),
+                accentPillBg = GlanceColorProvider(Color(0xFF1A6658).copy(alpha = 0.96f)),
+                goldPillBg = GlanceColorProvider(Color(0xFFB59148).copy(alpha = (0.16f + pillBoost * 0.4f).coerceAtMost(0.28f))),
+                innerPanelBg = GlanceColorProvider(Color(0xFFFFFFFF).copy(alpha = ((opacity / 100f) * 0.48f + 0.12f).coerceIn(0.12f, 0.62f)))
+            )
+        }
+    }
+
+    /**
+     * Renders a crisp rounded glass gradient card with exact dynamic opacity (0..100%)
+     * and optional delicate gold hairline border.
+     * Modestly sized (320x180 px) so memory stays tiny (~230 KB) inside RemoteViews limits.
+     */
+    fun computeCardAlpha(opacityPercent: Int): Int =
+        ((opacityPercent.coerceIn(0, 100) / 100f) * 255f).roundToInt().coerceIn(0, 255)
+
+    fun renderGlassCardBitmap(
+        isDark: Boolean,
+        opacityPercent: Int,
+        showBorder: Boolean,
+        widthPx: Int = 320,
+        heightPx: Int = 180,
+        cornerRadiusPx: Float = 40f
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val alpha = computeCardAlpha(opacityPercent)
+        val inset = 2f
+        val rect = RectF(inset, inset, widthPx - inset, heightPx - inset)
+
+        if (alpha > 0) {
+            val startCol: Int
+            val centerCol: Int
+            val endCol: Int
+            if (isDark) {
+                startCol = AndroidColor.argb(alpha, 10, 22, 21)
+                centerCol = AndroidColor.argb(alpha, 14, 30, 27)
+                endCol = AndroidColor.argb(alpha, 17, 39, 34)
+            } else {
+                startCol = AndroidColor.argb(alpha, 250, 247, 240)
+                centerCol = AndroidColor.argb(alpha, 242, 239, 230)
+                endCol = AndroidColor.argb(alpha, 231, 239, 234)
+            }
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, widthPx.toFloat(), heightPx.toFloat(),
+                    intArrayOf(startCol, centerCol, endCol),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, fillPaint)
+        }
+
+        if (showBorder) {
+            val borderAlpha = if (isDark) 82 else 66
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.2f
+                color = if (isDark) {
+                    AndroidColor.argb(borderAlpha, 217, 182, 109)
+                } else {
+                    AndroidColor.argb(borderAlpha, 181, 145, 72)
+                }
+            }
+            canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, borderPaint)
+        }
+        return bitmap
     }
 
     /**
      * Renders a compact, crisp antialiased circular progress ring bitmap for the Tasbih widget.
-     * Sized modestly (<= 192x192 px) to remain well inside RemoteViews bitmap memory limits.
      */
     fun renderDhikrRingBitmap(
         count: Int,
@@ -51,35 +168,31 @@ object WidgetPalette {
         val cy = sizePx / 2f
         val radius = (sizePx - inset * 2f) / 2f
 
-        // Subtle inner radial circle fill
         val innerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = if (isDark) {
-                if (completed) 0x26D9B66D else 0x168ED9C1
+                if (completed) 0x2BDDBB72 else 0x1A8ED9C1
             } else {
-                if (completed) 0x1CB59148 else 0x121E6B5D
+                if (completed) 0x20B59148 else 0x141A6658
             }
         }
         canvas.drawCircle(cx, cy, radius - strokeWidth * 0.65f, innerFillPaint)
 
-        // Background track ring
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             this.strokeWidth = strokeWidth
-            color = if (isDark) 0x2EFFFFFF else 0x22176657
+            color = if (isDark) 0x34FFFFFF else 0x24176657
             strokeCap = Paint.Cap.ROUND
         }
         canvas.drawArc(rect, 0f, 360f, false, trackPaint)
 
-        // Delicate thin gold hairline inside ring for Islamic architectural feel
         val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             this.strokeWidth = 1.6f
-            color = if (isDark) 0x33D9B66D else 0x33B59148
+            color = if (isDark) 0x38DDBB72 else 0x33B59148
         }
         canvas.drawCircle(cx, cy, radius - strokeWidth * 0.95f, hairlinePaint)
 
-        // Progress arc
         if (progress > 0f) {
             val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -88,7 +201,7 @@ object WidgetPalette {
                 shader = if (completed) {
                     LinearGradient(
                         0f, 0f, sizePx.toFloat(), sizePx.toFloat(),
-                        intArrayOf(0xFFE5C77E.toInt(), 0xFFC59B42.toInt()),
+                        intArrayOf(0xFFE7CA82.toInt(), 0xFFC59B42.toInt()),
                         null,
                         Shader.TileMode.CLAMP
                     )
@@ -108,7 +221,6 @@ object WidgetPalette {
             val sweep = (progress * 360f).coerceAtLeast(6f)
             canvas.drawArc(rect, -90f, sweep, false, arcPaint)
 
-            // Small luminous bead at tip of progress arc
             val angleRad = Math.toRadians((-90f + sweep).toDouble())
             val dotX = cx + (radius * cos(angleRad)).toFloat()
             val dotY = cy + (radius * sin(angleRad)).toFloat()
@@ -137,7 +249,7 @@ object WidgetPalette {
         val r = heightPx / 2f
 
         val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDark) 0x2BFFFFFF else 0x1E176657
+            color = if (isDark) 0x33FFFFFF else 0x22176657
         }
         canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), r, r, track)
 

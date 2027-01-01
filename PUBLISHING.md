@@ -1,27 +1,75 @@
-# دليل نشر «وِرد» على المتاجر العامة ومفتوحة المصدر
+# دليل التوقيع والنشر الآمن لتطبيق «وِرد»
 
-المشروع الآن مهيّأ بالكامل بدون تبعيات مغلقة وبدون إذن الإنترنت، ومع ملفات `LICENSE` و`PRIVACY.md` وبيانات `fastlane/metadata/android/ar/`.
+لأسباب أمنية، لا يُنشأ المفتاح الخاص داخل البيئة السحابية ولا يُحفظ داخل المستودع أو المحادثة. اتبع الخطوات التالية **على حاسوبك الشخصي** بعد تصدير المشروع أو سحبه من GitHub:
 
-## ١. إنشاء مفتاح توقيع خاص للإصدار النهائي (محلياً فقط)
-> لا ترفع ملف المفتاح (`.jks`) أو كلمات المرور إلى GitHub أبداً.
-
+## ١. إنشاء Keystore خاص بك محلياً (RSA-4096 / PKCS12)
+شغّل السكربت المجهّز داخل مجلد المشروع على حاسوبك:
 ```bash
-keytool -genkey -v -keystore ~/wird-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias wird
+chmod +x scripts/setup-release-signing.sh
+./scripts/setup-release-signing.sh
+```
+سيقوم السكربت بـ:
+- إنشاء مفتاح توقيع قوي خارج مجلد المستودع في: `~/.android-keys/wird/wird-release.jks` بصلاحيات `600`.
+- إنشاء نسخة احتياطية فورية في `~/.android-keys/wird/wird-release-backup.jks`.
+- إنشاء ملف `keystore.properties` المحلي (مستبعد تلقائياً من Git عبر `.gitignore`).
+- طباعة بصمات `SHA-1` و`SHA-256` لحفظها.
+
+## ٢. ربط Gradle بملف `keystore.properties` محلياً
+> داخل نسخة حاسوبك فقط (لا تُعدّل توقيع البناء التلقائي داخل منصة AI Studio).
+
+أضف هذا المقطع أعلى ملف `app/build.gradle.kts` (بعد `plugins {}`):
+```kotlin
+import java.util.Properties
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+```
+ثم داخل `signingConfigs` استخدمه عند وجود الملف:
+```kotlin
+create("release") {
+    if (keystorePropertiesFile.exists()) {
+        storeFile = file(keystoreProperties.getProperty("storeFile"))
+        storePassword = keystoreProperties.getProperty("storePassword")
+        keyAlias = keystoreProperties.getProperty("keyAlias")
+        keyPassword = keystoreProperties.getProperty("keyPassword")
+    }
+}
 ```
 
-## ٢. تغيير `applicationId` (اختياري قبل أول إصدار فقط)
-المعرّف الحالي هو `com.aistudio.wird.ibadah`. إن أردت معرّفاً دائماً خاصاً بك (مثل `io.github.dhiakaddai01.wird`)، غيّره في `app/build.gradle.kts` **قبل** أول نشر عام فقط.
+## ٣. استبعاد البيانات السرية من Git (تم إعداده)
+ملف `.gitignore` يستبعد تلقائياً:
+- `*.jks`, `*.p12`, `*.pfx`, `*-release.keystore`
+- `keystore.properties`, `.env`, `.env.*`
 
-## ٣. GitHub Releases / Obtainium
-1. أنشئ نسخة `release` موقّعة بمفتاحك الخاص عبر Android Studio (`Build > Generate Signed App Bundle / APK`).
-2. أنشئ إصداراً جديداً (Release) بوسم `v1.0.0` وارفع ملف `Wird-1.0.0.apk`.
-3. يمكن لمستخدمي **Obtainium** إضافة رابط مستودع GitHub مباشرة لتلقي التحديثات تلقائياً.
+تأكّد قبل أي `git push`:
+```bash
+git status
+```
 
-## ٤. IzzyOnDroid
-- يقرأ **IzzyOnDroid** ملفات APK من **GitHub Releases** وبيانات العرض من `fastlane/metadata/android/ar/`.
-- أضف لقطات شاشة الهاتف داخل `fastlane/metadata/android/ar/images/phoneScreenshots/` وأيقونة `512×512` في `fastlane/metadata/android/ar/images/icon.png`، ثم افتح طلب إضافة في مستودع IzzyOnDroid.
+## ٤. تعليمات النسخ الاحتياطي الآمن للمفتاح
+1. انسخ ملف `wird-release.jks` إلى **مكانين منفصلين غير متصلين أو مشفّرين** (مثلاً: ذاكرة USB مشفّرة + خزنة مدير كلمات المرور مثل Bitwarden/KeePassXC).
+2. احفظ `storePassword` و`keyPassword` و`keyAlias` وبصمة `SHA-256` داخل مدير كلمات المرور.
+3. **لا ترفع** ملف `.jks` أو `keystore.properties` إلى GitHub أبداً (حتى في مستودع خاص).
+4. فقدان هذا المفتاح يعني عدم القدرة على إصدار تحديثات لنفس التطبيق لاحقاً.
 
-## ٥. F-Droid
-- يبني **F-Droid** التطبيق من الشيفرة المصدرية ويوقّعه بمفتاحه الخاص.
-- تأكد من أن الفرع الرئيسي يحتوي على `LICENSE` ووسم إصدار `v1.0.0`، ولا يحتوي على مفاتيح توقيع سرية أو ملفات ثنائية مغلقة.
-- افتح طلب دمج (Merge Request) لملف البيانات الوصفية الخاص بالتطبيق في `fdroiddata`.
+## ٥. بناء واختبار APK الموقّع قبل أي نشر
+```bash
+./gradlew :app:assembleRelease
+```
+ثم تحقّق من التوقيع:
+```bash
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+```
+وثبّته على هاتفك الحقيقي لاختبار:
+- جميع الشاشات والويدجات الأربعة.
+- استقبال المشاركات المتتابعة من تطبيقات أخرى.
+- التذكيرات والاهتزاز والحفظ بعد إغلاق التطبيق وإعادة فتحه.
+
+## ٦. النشر على المتاجر المفتوحة المصدر (بعد اكتمال اختبارك)
+- **GitHub Releases / Obtainium:** أنشئ وسم `v1.0.0` وارفع `Wird-1.0.0.apk`.
+- **IzzyOnDroid:** يعتمد على GitHub Releases + مجلد `fastlane/metadata/android/ar/` (أضف لقطات الشاشة وأيقونة `512×512`).
+- **F-Droid:** يبني التطبيق من المصدر ويوقّعه بنفسه؛ لا يحتاج مفتاحك الخاص، فقط تأكّد من وجود `LICENSE` وخلو المستودع من أي أسرار.

@@ -193,6 +193,41 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         notifyWidgetsUpdated()
     }
 
+    fun setWidgetOpacityPercent(percent: Int) {
+        WirdWidgetPrefs.setOpacityPercent(context, percent)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetThemeMode(mode: String) {
+        WirdWidgetPrefs.setThemeMode(context, mode)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetTextScale(scale: String) {
+        WirdWidgetPrefs.setTextScale(context, scale)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetShowBorder(show: Boolean) {
+        WirdWidgetPrefs.setShowBorder(context, show)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetShowVerseBadge(show: Boolean) {
+        WirdWidgetPrefs.setShowVerseBadge(context, show)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetShowShareButton(show: Boolean) {
+        WirdWidgetPrefs.setShowShareButton(context, show)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetShowResetButton(show: Boolean) {
+        WirdWidgetPrefs.setShowResetButton(context, show)
+        notifyWidgetsUpdated()
+    }
+
     fun vibrate(pattern: String = "tap") {
         haptics.vibrate(pattern, _uiState.value.appState.preferences.haptics)
     }

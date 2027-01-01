@@ -26,11 +26,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.wird.ibadah.BuildConfig
@@ -48,6 +52,12 @@ import com.wird.ibadah.ui.components.WirdSoftButton
 import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.widget.DhikrWidgetReceiver
+import com.wird.ibadah.widget.DuaWidgetReceiver
+import com.wird.ibadah.widget.UnifiedWirdWidgetReceiver
+import com.wird.ibadah.widget.VerseWidgetReceiver
+import com.wird.ibadah.widget.WirdWidgetPrefs
+import com.wird.ibadah.widget.WirdWidgetUpdater
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,15 +69,20 @@ fun SettingsScreen(
     val prefs = state.appState.preferences
     val notif = prefs.notificationSettings
 
+    val context = LocalContext.current
     val expanded = remember {
         mutableStateMapOf(
             "appearance" to true,
+            "widgets" to true,
             "haptics" to false,
             "notifications" to true,
             "home" to false,
             "version" to true
         )
     }
+    var widgetVerseCategory by remember { mutableStateOf(WirdWidgetPrefs.getVerseCategory(context)) }
+    var widgetDuaImportantOnly by remember { mutableStateOf(WirdWidgetPrefs.isDuaImportantOnly(context)) }
+    val canPinWidgets = remember { WirdWidgetUpdater.isPinSupported(context) }
 
     val notificationPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -272,6 +287,113 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // 4.5. Home Screen Widgets
+        item {
+            SettingsCard("الويدجات والشاشة الرئيسية", expanded["widgets"] == true, { expanded["widgets"] = !(expanded["widgets"] ?: false) }) {
+                Text(
+                    text = "أضف ويدجات وِرد التفاعلية إلى الشاشة الرئيسية للتسبيح وقراءة الأدعية والآيات بمزامنة لحظية.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
+                )
+                val widgetEntries = listOf(
+                    Triple("آية للقلب", "٤×٢ • تبديل ومفضلة ومشاركة", VerseWidgetReceiver::class.java),
+                    Triple("دعاء اللحظة", "٢×٢ أو ٤×٢ • تسجيل القراءة مباشرة", DuaWidgetReceiver::class.java),
+                    Triple("المسبحة السريعة", "٢×٢ حلقة أو ٤×١ شريط • تسبيح فوري", DhikrWidgetReceiver::class.java),
+                    Triple("وِردي الآن (الشامل)", "٤×٢ • آية/دعاء + شريط تسبيح", UnifiedWirdWidgetReceiver::class.java)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    widgetEntries.forEachIndexed { idx, (label, desc, receiver) ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surfaceStrong.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, colors.line)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(label, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                                    Text(desc, style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                                }
+                                WirdSoftButton(
+                                    text = "إضافة",
+                                    onClick = {
+                                        val ok = WirdWidgetUpdater.pinWidget(context, receiver)
+                                        if (!ok) {
+                                            viewModel.showToast("أضف الويدجت بالضغط مطولاً على الشاشة الرئيسية ← الويدجات.")
+                                        }
+                                    },
+                                    enabled = canPinWidgets,
+                                    modifier = Modifier.testTag("pin_widget_$idx")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Dua widget preference toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "عرض الأدعية المهمة والمفضلة فقط في ويدجت الدعاء",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = widgetDuaImportantOnly,
+                        onCheckedChange = { enabled ->
+                            widgetDuaImportantOnly = enabled
+                            viewModel.setWidgetDuaImportantOnly(enabled)
+                        }
+                    )
+                }
+
+                // Verse widget category selector
+                if (state.thematicGroups.isNotEmpty()) {
+                    Text("تصنيف ويدجت الآيات", style = MaterialTheme.typography.labelMedium, color = colors.gold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WirdFilterChip(
+                            label = "الكل",
+                            selected = widgetVerseCategory.isBlank(),
+                            onClick = {
+                                widgetVerseCategory = ""
+                                viewModel.setWidgetVerseCategory("")
+                            }
+                        )
+                        state.thematicGroups.forEach { group ->
+                            WirdFilterChip(
+                                label = group.category,
+                                selected = widgetVerseCategory == group.category,
+                                onClick = {
+                                    widgetVerseCategory = group.category
+                                    viewModel.setWidgetVerseCategory(group.category)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                WirdAccentButton(
+                    text = "تحديث جميع الويدجات الآن",
+                    icon = IslamicIcons.Refresh,
+                    onClick = { viewModel.refreshAllWidgets() },
+                    modifier = Modifier.fillMaxWidth().testTag("refresh_widgets_button")
+                )
             }
         }
 

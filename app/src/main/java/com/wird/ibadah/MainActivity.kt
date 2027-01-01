@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         viewModel.handleIncomingShareIntent(intent)
+        viewModel.openRouteFromIntent(intent)
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -57,10 +58,12 @@ class MainActivity : ComponentActivity() {
         }
         setIntent(intent)
         viewModel.handleIncomingShareIntent(intent)
+        viewModel.openRouteFromIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.refreshNotificationPermissionState()
+        viewModel.syncFromWidgets()
     }
 }

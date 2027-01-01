@@ -5,4 +5,12 @@
     <string name="app_description">رفيق يومي للذكر والدعاء والتأمل</string>
     <string name="notif_channel_reminders_name">تذكيرات وِرد</string>
     <string name="notif_channel_reminders_desc">إشعارات الأذكار والأدعية اليومية</string>
+    <string name="widget_verse_label">آية للقلب</string>
+    <string name="widget_verse_desc">يعرض آية منتقاة من مكتبة وِرد مع تبديل وحفظ للمفضلة ومشاركة فورية</string>
+    <string name="widget_dua_label">دعاء اللحظة</string>
+    <string name="widget_dua_desc">يعرض أدعيتك اليومية والمهمة مع تسجيل القراءة مباشرة من الشاشة الرئيسية</string>
+    <string name="widget_dhikr_label">المسبحة السريعة</string>
+    <string name="widget_dhikr_desc">مسبحة تفاعلية بحلقة تقدم دائرية للتسبيح وتبديل الأذكار مباشرة</string>
+    <string name="widget_unified_label">وِردي الآن</string>
+    <string name="widget_unified_desc">ويدجت شامل يجمع آية أو دعاء مع شريط تسبيح تفاعلي في بطاقة واحدة</string>
 </resources>

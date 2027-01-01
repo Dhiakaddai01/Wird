@@ -332,4 +332,44 @@ class WirdLogicTests {
         assertEquals(WirdRoute.HOME, vm.uiState.value.currentRoute)
         assertFalse(vm.navigateBack())
     }
+
+    @Test
+    fun widgetDataLoaderPrefsAndBitmapsWorkReliably() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Category filter + verse cycling
+        val categories = com.wird.ibadah.widget.WirdWidgetDataLoader.getVerseCategories(context)
+        assertEquals(13, categories.size)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseCategory(context, "الصلاة")
+        val firstPrayerVerse = com.wird.ibadah.widget.WirdWidgetDataLoader.currentVerseSnapshot(context)
+        assertEquals("الصلاة", firstPrayerVerse.verse.category)
+        assertEquals(100, firstPrayerVerse.totalCount)
+        val nextPrayerVerse = com.wird.ibadah.widget.WirdWidgetDataLoader.advanceVerse(context)
+        assertEquals("الصلاة", nextPrayerVerse.category)
+        assertTrue("${firstPrayerVerse.verse.surah}:${firstPrayerVerse.verse.ayah}" != "${nextPrayerVerse.surah}:${nextPrayerVerse.ayah}")
+        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseCategory(context, "")
+
+        // Two-tap reset safety arm
+        com.wird.ibadah.widget.WirdWidgetPrefs.clearResetArm(context)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isResetArmed(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.armReset(context, 4000L)
+        assertTrue(com.wird.ibadah.widget.WirdWidgetPrefs.isResetArmed(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.clearResetArm(context)
+
+        // Safe fallback dua & dhikr snapshots when repository is empty
+        val duaSnap = com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context)
+        assertTrue(duaSnap.displayText.isNotBlank())
+        val dhikrSnap = com.wird.ibadah.widget.WirdWidgetDataLoader.currentDhikrSnapshot(context)
+        assertTrue(dhikrSnap.counter.name.isNotBlank())
+
+        // Crisp lightweight ring & bar bitmaps well under RemoteViews memory limits
+        val ring = com.wird.ibadah.widget.WidgetPalette.renderDhikrRingBitmap(17, 33, isDark = true, sizePx = 192)
+        assertEquals(192, ring.width)
+        assertEquals(192, ring.height)
+        val bar = com.wird.ibadah.widget.WidgetPalette.renderProgressBarBitmap(0.5f, completed = false, isDark = false)
+        assertEquals(360, bar.width)
+        assertEquals(14, bar.height)
+        ring.recycle()
+        bar.recycle()
+    }
 }

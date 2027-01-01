@@ -23,6 +23,10 @@ import com.wird.ibadah.model.*
 import com.wird.ibadah.system.HapticsHelper
 import com.wird.ibadah.system.NotificationHelper
 import com.wird.ibadah.system.ReminderScheduler
+import com.wird.ibadah.widget.WirdWidgetKeys
+import com.wird.ibadah.widget.WirdWidgetPrefs
+import com.wird.ibadah.widget.WirdWidgetSyncBus
+import com.wird.ibadah.widget.WirdWidgetUpdater
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +85,11 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         loadInitialData()
+        viewModelScope.launch {
+            WirdWidgetSyncBus.events.collect {
+                syncFromWidgets()
+            }
+        }
     }
 
     private fun loadInitialData() {
@@ -133,6 +142,55 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshNotificationPermissionState() {
         _uiState.update { it.copy(hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)) }
+    }
+
+    fun openRouteFromIntent(intent: Intent?) {
+        val routeId = intent?.getStringExtra(WirdWidgetKeys.EXTRA_OPEN_ROUTE)?.trim().orEmpty()
+        if (routeId.isBlank()) return
+        val target = WirdRoute.fromIdOrNull(routeId) ?: return
+        intent?.removeExtra(WirdWidgetKeys.EXTRA_OPEN_ROUTE)
+        navigate(target)
+    }
+
+    fun syncFromWidgets() {
+        viewModelScope.launch {
+            initialLoadComplete.await()
+            val fresh = withContext(Dispatchers.IO) { repository.loadAppState() }
+            _uiState.update { current ->
+                current.copy(
+                    appState = current.appState.copy(
+                        dhikrCounters = fresh.dhikrCounters,
+                        dhikrDailyTotals = fresh.dhikrDailyTotals,
+                        duaItems = fresh.duaItems,
+                        duaReadings = fresh.duaReadings,
+                        quranFavorites = fresh.quranFavorites
+                    )
+                )
+            }
+        }
+    }
+
+    fun notifyWidgetsUpdated() {
+        viewModelScope.launch(Dispatchers.IO) {
+            WirdWidgetUpdater.updateAll(context)
+        }
+    }
+
+    fun refreshAllWidgets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            WirdWidgetUpdater.updateAll(context)
+        }
+        showToast("تم تحديث جميع الويدجات.")
+    }
+
+    fun setWidgetVerseCategory(category: String) {
+        WirdWidgetPrefs.setVerseCategory(context, category)
+        notifyWidgetsUpdated()
+    }
+
+    fun setWidgetDuaImportantOnly(enabled: Boolean) {
+        WirdWidgetPrefs.setDuaImportantOnly(context, enabled)
+        notifyWidgetsUpdated()
     }
 
     fun vibrate(pattern: String = "tap") {
@@ -309,7 +367,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val exists = _uiState.value.appState.quranFavorites.any { it.id == reference }
         val updated = ThematicVerses.toggleFavorite(_uiState.value.appState.quranFavorites, verse)
         updateAppState { it.copy(quranFavorites = updated) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveQuranFavorites(updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveQuranFavorites(updated)
+            WirdWidgetUpdater.updateAll(context)
+        }
         showToast(if (exists) "أُزيلت الآية من المفضلة." else "أُضيفت الآية إلى المفضلة.")
     }
 
@@ -347,6 +408,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveDhikrCounters(list)
             repository.saveDhikrArchivedTotal(nextArchived)
             repository.saveDhikrDailyTotals(nextDailyTotals)
+            WirdWidgetUpdater.updateAll(context)
         }
         if (nextCount == goal) {
             vibrate("success")
@@ -378,13 +440,19 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         updateAppState { it.copy(dhikrCounters = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveDhikrCounters(list) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveDhikrCounters(list)
+            WirdWidgetUpdater.updateAll(context)
+        }
     }
 
     fun resetDhikrCounter(id: String) {
         val list = _uiState.value.appState.dhikrCounters.map { if (it.id == id) it.copy(count = 0) else it }
         updateAppState { it.copy(dhikrCounters = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveDhikrCounters(list) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveDhikrCounters(list)
+            WirdWidgetUpdater.updateAll(context)
+        }
     }
 
     fun deleteDhikrCounter(id: String) {
@@ -396,6 +464,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDhikrCounters(list)
             if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
+            WirdWidgetUpdater.updateAll(context)
         }
     }
 
@@ -429,7 +498,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         updateAppState { it.copy(duaItems = list) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveDuaItems(list) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveDuaItems(list)
+            WirdWidgetUpdater.updateAll(context)
+        }
     }
 
     fun deleteDua(id: String) {
@@ -443,6 +515,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveDuaItems(list)
             repository.saveDuaFavorites(favs)
             if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
+            WirdWidgetUpdater.updateAll(context)
         }
     }
 
@@ -452,7 +525,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         if (id in set) set.remove(id) else set.add(id)
         val updated = set.toList()
         updateAppState { it.copy(duaFavorites = updated) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveDuaFavorites(updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveDuaFavorites(updated)
+            WirdWidgetUpdater.updateAll(context)
+        }
     }
 
     fun toggleDuaImportant(id: String) {
@@ -461,7 +537,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             if (it.id == id) DuaTrackingLogic.setDuaImportance(it, !it.important) else it
         }
         updateAppState { it.copy(duaItems = updated) }
-        viewModelScope.launch(Dispatchers.IO) { repository.saveDuaItems(updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveDuaItems(updated)
+            WirdWidgetUpdater.updateAll(context)
+        }
         val isNow = updated.firstOrNull { it.id == id }?.important == true
         showToast(if (isNow) "بدأ تتبع هذا الدعاء." else "أُلغي تتبع هذا الدعاء.")
     }
@@ -477,6 +556,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDuaReadings(readings)
             repository.saveDuaItems(items)
+            WirdWidgetUpdater.updateAll(context)
         }
         showToast("سُجّلت قراءة الدعاء في ${ArabicFormatting.formatIsoTime(now.toString())}.")
     }

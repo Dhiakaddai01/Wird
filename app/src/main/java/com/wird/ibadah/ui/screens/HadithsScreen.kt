@@ -1,7 +1,9 @@
 package com.wird.ibadah.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,11 +16,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,16 +32,24 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +59,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
@@ -62,10 +81,7 @@ import com.wird.ibadah.ui.components.IslamicStarMedallion
 import com.wird.ibadah.ui.components.WirdAccentButton
 import com.wird.ibadah.ui.components.WirdEmptyState
 import com.wird.ibadah.ui.components.WirdFilterChip
-import com.wird.ibadah.ui.components.WirdGlassCard
-import com.wird.ibadah.ui.components.WirdSectionHeader
 import com.wird.ibadah.ui.components.WirdSoftButton
-import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
@@ -79,9 +95,9 @@ private data class HadithEntry(
 
 private enum class HadithOriginFilter(val label: String) {
     ALL("الكل"),
-    BUNDLED("المأثورة"),
+    FAVORITES("المفضلة"),
     CUSTOM("المضافة"),
-    FAVORITES("المفضلة")
+    BUNDLED("المأثورة")
 }
 
 private enum class HadithSortMode(val label: String) {
@@ -91,7 +107,7 @@ private enum class HadithSortMode(val label: String) {
     NARRATOR("حسب الراوي")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HadithsScreen(
     state: WirdUiState,
@@ -101,7 +117,7 @@ fun HadithsScreen(
     val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
-    var showFiltersPanel by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     var originFilter by remember { mutableStateOf(HadithOriginFilter.ALL) }
     var selectedCategory by remember { mutableStateOf("الكل") }
     var selectedGrade by remember { mutableStateOf("الكل") }
@@ -130,22 +146,27 @@ fun HadithsScreen(
     }
 
     val availableCategories = remember(allEntries) { allEntries.map { it.categoryTitle }.distinct() }
-    val availableGrades = remember(allEntries) { allEntries.mapNotNull { it.item.grade.takeIf { g -> g.isNotBlank() } }.distinct().sorted() }
+    val availableGrades = remember(allEntries) {
+        allEntries.mapNotNull { it.item.grade.takeIf { g -> g.isNotBlank() } }.distinct().sorted()
+    }
     val availableCollections = remember(allEntries) {
-        allEntries.flatMap { e -> e.item.sources.mapNotNull { s -> s.collection.takeIf { it.isNotBlank() } } }.distinct().sorted()
+        allEntries.flatMap { e -> e.item.sources.mapNotNull { s -> s.collection.takeIf { it.isNotBlank() } } }
+            .distinct()
+            .sorted()
     }
     val availableNarrators = remember(allEntries) {
         allEntries.mapNotNull { it.item.narrator.takeIf { n -> n.isNotBlank() } }.distinct().sorted()
     }
 
-    val activeFiltersCount = listOf(
-        originFilter != HadithOriginFilter.ALL,
+    val advancedFiltersCount = listOf(
         selectedCategory != "الكل",
         selectedGrade != "الكل",
         selectedCollection != "الكل",
         selectedNarrator != "الكل",
         sortMode != HadithSortMode.DEFAULT
     ).count { it }
+
+    val totalActiveFiltersCount = advancedFiltersCount + if (originFilter != HadithOriginFilter.ALL) 1 else 0
 
     val filtered = remember(
         allEntries, favoriteIds, searchQuery,
@@ -167,7 +188,9 @@ fun HadithsScreen(
             val matchNarr = selectedNarrator == "الكل" || h.narrator == selectedNarrator
             val matchQuery = if (q.isBlank()) true else {
                 val src = h.sources.joinToString(" ") { "${it.collection} ${it.number}" }
-                val hay = ArabicFormatting.stripArabicDiacritics("${h.text} ${h.narrator} ${entry.categoryTitle} $src ${h.grade}".lowercase())
+                val hay = ArabicFormatting.stripArabicDiacritics(
+                    "${h.text} ${h.narrator} ${entry.categoryTitle} $src ${h.grade}".lowercase()
+                )
                 q in hay
             }
             matchOrigin && matchCat && matchGrade && matchColl && matchNarr && matchQuery
@@ -192,7 +215,9 @@ fun HadithsScreen(
 
     fun formatHadithShareText(entry: HadithEntry): String {
         val h = entry.item
-        val src = h.sources.joinToString(" · ") { listOf(it.collection, it.number).filter { s -> s.isNotBlank() }.joinToString(" ") }
+        val src = h.sources.joinToString(" · ") {
+            listOf(it.collection, it.number).filter { s -> s.isNotBlank() }.joinToString(" ")
+        }
         return buildString {
             appendLine(h.text)
             if (h.narrator.isNotBlank()) appendLine("الراوي: ${h.narrator}")
@@ -204,120 +229,212 @@ fun HadithsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("hadiths_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header
-        WirdSectionHeader(
-            eyebrow = "سنة ومأثور موثق",
-            title = "الأحاديث النبوية (${ArabicFormatting.number(allEntries.size)})"
+        // 1. Calm, minimal header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            WirdAccentButton(
-                text = "إضافة",
-                icon = IslamicIcons.Plus,
-                onClick = { showAddDialog = true },
-                modifier = Modifier.testTag("hadith_add_button")
-            )
-        }
-
-        // Live stats
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WirdStatTile(ArabicFormatting.number(filtered.size), "المعروضة", Modifier.weight(1f))
-            WirdStatTile(ArabicFormatting.number(favoriteIds.size), "المفضلة", Modifier.weight(1f), highlightGold = true)
-            WirdStatTile(ArabicFormatting.number(state.appState.hadithsCustom.size), "المضافة", Modifier.weight(1f))
-        }
-
-        // Search + View Switcher + Filter Toggle
-        WirdGlassCard {
-            WirdTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = "ابحث في النص، الراوي، المصدر أو الدرجة...",
-                testTag = "hadith_search_input"
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                WirdFilterChip("قائمة", selected = state.hadithLayout == "list", testTag = "hadith_layout_list", onClick = { viewModel.setHadithLayout("list") })
-                WirdFilterChip("شبكة", selected = state.hadithLayout == "grid", testTag = "hadith_layout_grid", onClick = { viewModel.setHadithLayout("grid") })
-                WirdFilterChip("بطاقات", selected = state.hadithLayout == "stories", testTag = "hadith_layout_stories", onClick = { viewModel.setHadithLayout("stories") })
-                val filterLabel = if (activeFiltersCount > 0) "تصفية (${ArabicFormatting.number(activeFiltersCount)})" else "تصفية متقدمة"
-                WirdFilterChip(
-                    label = filterLabel,
-                    selected = showFiltersPanel || activeFiltersCount > 0,
-                    testTag = "hadith_toggle_filters",
-                    onClick = { showFiltersPanel = !showFiltersPanel }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "الأحاديث النبوية",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.ink
+                )
+                val subtitle = if (totalActiveFiltersCount > 0 || searchQuery.isNotBlank()) {
+                    "${ArabicFormatting.number(filtered.size)} من أصل ${ArabicFormatting.number(allEntries.size)} حديث"
+                } else {
+                    "${ArabicFormatting.number(allEntries.size)} حديثاً موثقاً · ${ArabicFormatting.number(favoriteIds.size)} في المفضلة"
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
                 )
             }
 
-            // Quick origin row always visible
-            Row(
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable { showAddDialog = true }
+                    .testTag("hadith_add_button"),
+                shape = CircleShape,
+                color = colors.accentSoft,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f))
             ) {
-                HadithOriginFilter.entries.forEach { origin ->
-                    WirdFilterChip(
-                        label = origin.label,
-                        selected = originFilter == origin,
-                        testTag = "hadith_origin_${origin.name.lowercase()}",
-                        onClick = { originFilter = origin }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = IslamicIcons.Plus,
+                        contentDescription = "إضافة حديث جديد",
+                        tint = if (colors.isDark) colors.accent else colors.accentDeep,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
+        }
 
-            // Full advanced filter panel
-            AnimatedVisibility(visible = showFiltersPanel) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = colors.line)
-
-                    FilterGroupRow("التصنيف", listOf("الكل") + availableCategories, selectedCategory) { selectedCategory = it }
-                    if (availableGrades.isNotEmpty()) {
-                        FilterGroupRow("الدرجة", listOf("الكل") + availableGrades, selectedGrade) { selectedGrade = it }
-                    }
-                    if (availableCollections.isNotEmpty()) {
-                        FilterGroupRow("المصدر", listOf("الكل") + availableCollections, selectedCollection) { selectedCollection = it }
-                    }
-                    if (availableNarrators.isNotEmpty()) {
-                        FilterGroupRow("الراوي", listOf("الكل") + availableNarrators, selectedNarrator) { selectedNarrator = it }
-                    }
-
-                    Text("الترتيب", style = MaterialTheme.typography.labelMedium, color = colors.gold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        HadithSortMode.entries.forEach { mode ->
-                            WirdFilterChip(mode.label, selected = sortMode == mode, onClick = { sortMode = mode })
+        // 2. Single sleek search & filter bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(
+                        text = "ابحث عن حديث أو راوٍ أو مصدر...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    SearchMagnifierIcon(color = colors.muted, modifier = Modifier.size(18.dp))
+                },
+                trailingIcon = if (searchQuery.isNotBlank()) {
+                    {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = IslamicIcons.Close,
+                                contentDescription = "مسح البحث",
+                                tint = colors.muted,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(999.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = colors.ink,
+                    unfocusedTextColor = colors.ink,
+                    focusedContainerColor = colors.glassFillTop.copy(alpha = 0.85f),
+                    unfocusedContainerColor = colors.glassFillTop.copy(alpha = 0.65f),
+                    focusedBorderColor = colors.accent.copy(alpha = 0.7f),
+                    unfocusedBorderColor = colors.line.copy(alpha = 0.7f),
+                    cursorColor = colors.accent
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("hadith_search_input")
+            )
 
-                    if (activeFiltersCount > 0 || searchQuery.isNotBlank()) {
-                        WirdSoftButton(
-                            text = "مسح جميع الفلاتر",
-                            icon = IslamicIcons.Close,
-                            onClick = { clearAllFilters() },
-                            modifier = Modifier.fillMaxWidth().testTag("hadith_clear_filters")
+            Box(modifier = Modifier.size(48.dp)) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .clickable { showFilterSheet = true }
+                        .testTag("hadith_toggle_filters"),
+                    shape = CircleShape,
+                    color = if (advancedFiltersCount > 0) colors.goldSoft else colors.glassFillTop.copy(alpha = 0.75f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (advancedFiltersCount > 0) colors.gold.copy(alpha = 0.6f) else colors.line.copy(alpha = 0.75f)
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        FilterSlidersIcon(
+                            color = if (advancedFiltersCount > 0) colors.gold else colors.ink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                if (advancedFiltersCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp)
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(colors.gold),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = ArabicFormatting.number(advancedFiltersCount),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color(0xFF1A1407)
                         )
                     }
                 }
             }
         }
 
-        // Content area
+        // 3. One quiet horizontal quick-filter strip (zero stacked walls of buttons)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                HadithOriginFilter.ALL,
+                HadithOriginFilter.FAVORITES,
+                HadithOriginFilter.CUSTOM
+            ).forEach { origin ->
+                QuietTabPill(
+                    label = origin.label,
+                    selected = originFilter == origin,
+                    onClick = { originFilter = origin },
+                    modifier = Modifier.testTag("hadith_origin_${origin.name.lowercase()}")
+                )
+            }
+
+            if (advancedFiltersCount > 0 || originFilter == HadithOriginFilter.BUNDLED) {
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { clearAllFilters() }
+                        .testTag("hadith_clear_filters"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, colors.gold.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "مسح التصفية",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.gold
+                        )
+                        Icon(
+                            imageVector = IslamicIcons.Close,
+                            contentDescription = "مسح التصفية",
+                            tint = colors.gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Serene reading area
         if (filtered.isEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
             WirdEmptyState(
                 icon = IslamicIcons.MushafStand,
                 title = "لا توجد أحاديث مطابقة",
-                subtitle = "عدّل خيارات التصفية أو البحث، أو أضف حديثاً جديداً."
+                subtitle = "جرّب تعديل كلمة البحث أو مسح خيارات التصفية."
             )
-            if (activeFiltersCount > 0 || searchQuery.isNotBlank()) {
+            if (totalActiveFiltersCount > 0 || searchQuery.isNotBlank()) {
                 WirdSoftButton(
-                    text = "إعادة تعيين الفلاتر",
+                    text = "إعادة ضبط العرض",
                     onClick = { clearAllFilters() },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -329,17 +446,18 @@ fun HadithsScreen(
                         val cols = if (maxWidth >= 640.dp) GridCells.Adaptive(210.dp) else GridCells.Fixed(2)
                         LazyVerticalGrid(
                             columns = cols,
-                            modifier = Modifier.fillMaxSize().testTag("hadith_grid"),
-                            contentPadding = PaddingValues(bottom = 16.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("hadith_grid"),
+                            contentPadding = PaddingValues(bottom = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            itemsIndexed(filtered, key = { idx, e -> "${e.item.id}_$idx" }) { idx, entry ->
-                                HadithCard(
+                            itemsIndexed(filtered, key = { idx, e -> "${e.item.id}_$idx" }) { _, entry ->
+                                SereneHadithCard(
                                     entry = entry,
                                     isFavorite = entry.item.id in favoriteIds,
                                     compact = true,
-                                    accentVariant = idx % 3,
                                     onOpen = { detailEntry = entry },
                                     onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
                                     onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
@@ -351,71 +469,96 @@ fun HadithsScreen(
                         }
                     }
                 }
+
                 "stories" -> {
                     val pagerState = rememberPagerState(pageCount = { filtered.size })
                     Column(
-                        modifier = Modifier.fillMaxSize().testTag("hadith_stories"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = 16.dp)
+                            .testTag("hadith_stories"),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            pageSpacing = 14.dp
+                        ) { page ->
+                            val entry = filtered[page]
+                            SereneHadithCard(
+                                entry = entry,
+                                isFavorite = entry.item.id in favoriteIds,
+                                compact = false,
+                                featured = true,
+                                onOpen = { detailEntry = entry },
+                                onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
+                                onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
+                                onShare = { viewModel.shareText("حديث نبوي · ${entry.categoryTitle}", formatHadithShareText(entry)) },
+                                onEdit = if (entry.isCustom) ({ editingHadith = entry.item }) else null,
+                                onDelete = if (entry.isCustom) ({ pendingDelete = entry.item }) else null
+                            )
+                        }
+
+                        // Calm pager footer
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            WirdSoftButton(
-                                text = "السابق",
+                            IconButton(
                                 enabled = pagerState.currentPage > 0,
                                 onClick = {
-                                    scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
+                                    scope.launch {
+                                        pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                                    }
                                 }
-                            )
+                            ) {
+                                Icon(
+                                    imageVector = IslamicIcons.ChevronRight,
+                                    contentDescription = "الحديث السابق",
+                                    tint = if (pagerState.currentPage > 0) colors.ink else colors.muted.copy(alpha = 0.35f)
+                                )
+                            }
+
                             Text(
                                 text = "${ArabicFormatting.number(pagerState.currentPage + 1)} / ${ArabicFormatting.number(filtered.size)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.gold
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.muted
                             )
-                            WirdSoftButton(
-                                text = "التالي",
+
+                            IconButton(
                                 enabled = pagerState.currentPage < filtered.lastIndex,
                                 onClick = {
-                                    scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(filtered.lastIndex)) }
+                                    scope.launch {
+                                        pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(filtered.lastIndex))
+                                    }
                                 }
-                            )
-                        }
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxSize(),
-                            pageSpacing = 12.dp
-                        ) { page ->
-                            val entry = filtered[page]
-                            HadithCard(
-                                entry = entry,
-                                isFavorite = entry.item.id in favoriteIds,
-                                compact = false,
-                                featured = true,
-                                accentVariant = page % 3,
-                                onOpen = { detailEntry = entry },
-                                onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
-                                onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
-                                onShare = { viewModel.shareText("حديث نبوي · ${entry.categoryTitle}", formatHadithShareText(entry)) },
-                                onEdit = if (entry.isCustom) ({ editingHadith = entry.item }) else null,
-                                onDelete = if (entry.isCustom) ({ pendingDelete = entry.item }) else null
-                            )
+                            ) {
+                                Icon(
+                                    imageVector = IslamicIcons.ChevronLeft,
+                                    contentDescription = "الحديث التالي",
+                                    tint = if (pagerState.currentPage < filtered.lastIndex) colors.ink else colors.muted.copy(alpha = 0.35f)
+                                )
+                            }
                         }
                     }
                 }
+
                 else -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().testTag("hadith_list"),
-                        contentPadding = PaddingValues(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("hadith_list"),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(filtered, key = { idx, e -> "${e.item.id}_$idx" }) { idx, entry ->
-                            HadithCard(
+                        itemsIndexed(filtered, key = { idx, e -> "${e.item.id}_$idx" }) { _, entry ->
+                            SereneHadithCard(
                                 entry = entry,
                                 isFavorite = entry.item.id in favoriteIds,
                                 compact = false,
-                                accentVariant = idx % 3,
                                 onOpen = { detailEntry = entry },
                                 onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
                                 onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
@@ -426,6 +569,139 @@ fun HadithsScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Serene Modal Bottom Sheet for Layout + All Filters + Sort
+    if (showFilterSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = sheetState,
+            containerColor = colors.dialogBg,
+            contentColor = colors.ink,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "العرض والتصفية",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.ink
+                    )
+                    if (totalActiveFiltersCount > 0 || searchQuery.isNotBlank()) {
+                        TextButton(
+                            onClick = { clearAllFilters() },
+                            modifier = Modifier.testTag("hadith_sheet_clear_filters")
+                        ) {
+                            Text("مسح الكل", color = colors.gold)
+                        }
+                    }
+                }
+
+                // Layout selector
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("طريقة العرض", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        WirdFilterChip(
+                            label = "قائمة",
+                            selected = state.hadithLayout == "list",
+                            testTag = "hadith_layout_list",
+                            onClick = { viewModel.setHadithLayout("list") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        WirdFilterChip(
+                            label = "شبكة",
+                            selected = state.hadithLayout == "grid",
+                            testTag = "hadith_layout_grid",
+                            onClick = { viewModel.setHadithLayout("grid") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        WirdFilterChip(
+                            label = "بطاقات",
+                            selected = state.hadithLayout == "stories",
+                            testTag = "hadith_layout_stories",
+                            onClick = { viewModel.setHadithLayout("stories") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = colors.line.copy(alpha = 0.6f))
+
+                // Origin
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("النطاق", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HadithOriginFilter.entries.forEach { origin ->
+                            WirdFilterChip(
+                                label = origin.label,
+                                selected = originFilter == origin,
+                                onClick = { originFilter = origin }
+                            )
+                        }
+                    }
+                }
+
+                FilterGroupRow("التصنيف", listOf("الكل") + availableCategories, selectedCategory) {
+                    selectedCategory = it
+                }
+                if (availableGrades.isNotEmpty()) {
+                    FilterGroupRow("الدرجة", listOf("الكل") + availableGrades, selectedGrade) {
+                        selectedGrade = it
+                    }
+                }
+                if (availableCollections.isNotEmpty()) {
+                    FilterGroupRow("المصدر", listOf("الكل") + availableCollections, selectedCollection) {
+                        selectedCollection = it
+                    }
+                }
+                if (availableNarrators.isNotEmpty()) {
+                    FilterGroupRow("الراوي", listOf("الكل") + availableNarrators, selectedNarrator) {
+                        selectedNarrator = it
+                    }
+                }
+
+                // Sort
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الترتيب", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HadithSortMode.entries.forEach { mode ->
+                            WirdFilterChip(
+                                label = mode.label,
+                                selected = sortMode == mode,
+                                onClick = { sortMode = mode }
+                            )
+                        }
+                    }
+                }
+
+                WirdAccentButton(
+                    text = "عرض ${ArabicFormatting.number(filtered.size)} حديث",
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -471,62 +747,124 @@ fun HadithsScreen(
         Dialog(onDismissRequest = { detailEntry = null }) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = colors.dialogBg,
-                border = BorderStroke(1.dp, colors.gold.copy(alpha = 0.55f))
+                border = BorderStroke(1.dp, colors.line)
             ) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            IslamicStarMedallion(size = 14.dp, color = colors.gold, filled = true)
-                            Text(entry.categoryTitle, style = MaterialTheme.typography.titleSmall, color = colors.gold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            IslamicStarMedallion(size = 12.dp, color = colors.gold, filled = true)
+                            Text(
+                                text = entry.categoryTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.gold
+                            )
                         }
                         IconButton(onClick = { detailEntry = null }) {
                             Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
                         }
                     }
+
                     Text(
                         text = h.text,
                         fontFamily = AmiriFontFamily,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(lineHeight = 40.sp),
                         color = colors.ink
                     )
+
                     IslamicDivider()
-                    if (h.narrator.isNotBlank()) {
-                        Text("الراوي: ${h.narrator}", style = MaterialTheme.typography.titleSmall, color = if (colors.isDark) colors.accent else colors.accentDeep)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (h.narrator.isNotBlank()) {
+                            Text(
+                                text = "الراوي: ${h.narrator}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = if (colors.isDark) colors.accent else colors.accentDeep
+                            )
+                        }
+                        if (h.grade.isNotBlank()) {
+                            Text(
+                                text = "الدرجة: ${h.grade}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.gold
+                            )
+                        }
+                        if (sourceLines.isNotBlank()) {
+                            Text(
+                                text = sourceLines,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted
+                            )
+                        }
                     }
-                    if (h.grade.isNotBlank()) {
-                        Text("الدرجة: ${h.grade}", style = MaterialTheme.typography.bodySmall, color = colors.gold)
-                    }
-                    if (sourceLines.isNotBlank()) {
-                        Text(sourceLines, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         WirdAccentButton(
                             text = "نسخ",
                             icon = IslamicIcons.Copy,
-                            onClick = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
+                            onClick = {
+                                viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث")
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         WirdSoftButton(
                             text = "مشاركة",
                             icon = IslamicIcons.ShareArch,
-                            onClick = { viewModel.shareText("حديث نبوي", formatHadithShareText(entry)) }
+                            onClick = {
+                                viewModel.shareText("حديث نبوي", formatHadithShareText(entry))
+                            },
+                            modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { viewModel.toggleHadithFavorite(h.id) }) {
                             Icon(
                                 imageVector = if (isFav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
                                 contentDescription = if (isFav) "إزالة من المفضلة" else "حفظ في المفضلة",
                                 tint = if (isFav) colors.danger else colors.muted
+                            )
+                        }
+                    }
+
+                    if (entry.isCustom) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            WirdSoftButton(
+                                text = "تعديل",
+                                icon = IslamicIcons.QalamScroll,
+                                gold = true,
+                                onClick = {
+                                    detailEntry = null
+                                    editingHadith = h
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            WirdSoftButton(
+                                text = "حذف",
+                                icon = IslamicIcons.Trash,
+                                danger = true,
+                                onClick = {
+                                    detailEntry = null
+                                    pendingDelete = h
+                                },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -539,7 +877,7 @@ fun HadithsScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("حذف الحديث المضاف؟") },
-            text = { Text("سيتم حذف هذا الحديث من جهازك.") },
+            text = { Text("سيتم حذف هذا الحديث نهائياً من جهازك.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -558,6 +896,52 @@ fun HadithsScreen(
 }
 
 @Composable
+private fun QuietTabPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalWirdColors.current
+    val bg by animateColorAsState(
+        targetValue = if (selected) colors.accentDeep else colors.glassFillTop.copy(alpha = 0.5f),
+        animationSpec = tween(200),
+        label = "quiet_tab_bg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color(0xFFF6FBFA) else colors.muted,
+        animationSpec = tween(200),
+        label = "quiet_tab_fg"
+    )
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(
+            1.dp,
+            if (selected) Color.Transparent else colors.line.copy(alpha = 0.6f)
+        )
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = fg,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun FilterGroupRow(
     title: String,
     options: List<String>,
@@ -565,13 +949,13 @@ private fun FilterGroupRow(
     onSelect: (String) -> Unit
 ) {
     val colors = LocalWirdColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = colors.gold)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = colors.muted)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             options.forEach { option ->
                 WirdFilterChip(
@@ -585,12 +969,11 @@ private fun FilterGroupRow(
 }
 
 @Composable
-private fun HadithCard(
+private fun SereneHadithCard(
     entry: HadithEntry,
     isFavorite: Boolean,
     compact: Boolean,
     featured: Boolean = false,
-    accentVariant: Int,
     onOpen: () -> Unit,
     onFavorite: () -> Unit,
     onCopy: () -> Unit,
@@ -600,129 +983,260 @@ private fun HadithCard(
 ) {
     val colors = LocalWirdColors.current
     val item = entry.item
-    val borderColor = when {
-        isFavorite -> colors.gold.copy(alpha = 0.65f)
-        accentVariant == 0 -> colors.gold.copy(alpha = 0.42f)
-        accentVariant == 1 -> colors.accent.copy(alpha = 0.38f)
-        else -> colors.line
-    }
+    var menuExpanded by remember { mutableStateOf(false) }
+
     val shape = RoundedCornerShape(if (compact) 20.dp else 24.dp)
+    val borderColor = if (isFavorite) {
+        colors.gold.copy(alpha = 0.45f)
+    } else {
+        colors.line.copy(alpha = 0.55f)
+    }
+
+    val footerMeta = remember(item.narrator, item.grade, item.sources, compact) {
+        if (compact) {
+            item.narrator.ifBlank { item.grade }
+        } else {
+            val primarySource = item.sources.firstOrNull()?.let { s ->
+                listOf(s.collection, s.number).filter { it.isNotBlank() }.joinToString(" ")
+            }.orEmpty()
+            listOf(item.narrator, item.grade.ifBlank { primarySource })
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (compact) Modifier.heightIn(min = 196.dp) else Modifier)
+            .then(
+                when {
+                    featured -> Modifier.fillMaxSize()
+                    compact -> Modifier.heightIn(min = 184.dp)
+                    else -> Modifier
+                }
+            )
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(colors.glassFillTop, colors.glassFillBottom)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        colors.glassFillTop.copy(alpha = if (colors.isDark) 0.72f else 0.88f),
+                        colors.glassFillBottom.copy(alpha = if (colors.isDark) 0.62f else 0.78f)
+                    )
+                )
+            )
             .border(1.dp, borderColor, shape)
             .clickable(onClick = onOpen)
     ) {
         Column(
-            modifier = Modifier.padding(if (compact) 12.dp else 16.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+            modifier = Modifier
+                .then(if (featured) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxWidth())
+                .padding(
+                    horizontal = if (compact) 14.dp else 20.dp,
+                    vertical = if (compact) 14.dp else 18.dp
+                ),
+            verticalArrangement = if (featured) Arrangement.SpaceBetween else Arrangement.spacedBy(12.dp)
         ) {
-            // Top badges
+            // Subtle eyebrow line — no noisy bordered pill badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = colors.goldSoft,
-                    border = BorderStroke(1.dp, colors.gold.copy(alpha = 0.4f))
-                ) {
+                Text(
+                    text = entry.categoryTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.gold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (entry.isCustom && !compact) {
                     Text(
-                        text = entry.categoryTitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.gold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        text = "مضاف",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (colors.isDark) colors.accent else colors.accentDeep
                     )
-                }
-                if (item.grade.isNotBlank() && !compact) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = colors.surfaceStrong.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, colors.line)
-                    ) {
-                        Text(
-                            text = item.grade,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (colors.isDark) colors.accent else colors.accentDeep,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
                 }
             }
 
+            // Editorial Amiri Hadith text
             Text(
                 text = item.text,
                 fontFamily = AmiriFontFamily,
                 style = when {
-                    featured -> MaterialTheme.typography.headlineMedium
-                    compact -> MaterialTheme.typography.bodyLarge
-                    else -> MaterialTheme.typography.headlineSmall
+                    featured -> MaterialTheme.typography.headlineMedium.copy(
+                        lineHeight = 44.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    compact -> MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
+                    else -> MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 33.sp
+                    )
                 },
                 color = colors.ink,
                 maxLines = if (compact) 5 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (featured) {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 18.dp)
+                } else {
+                    Modifier.fillMaxWidth()
+                }
             )
 
-            if (item.narrator.isNotBlank()) {
-                Text(
-                    text = "الراوي: ${item.narrator}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (colors.isDark) colors.accent else colors.accentDeep,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            val sourceText = item.sources.joinToString(" · ") {
-                listOf(it.collection, it.number).filter { s -> s.isNotBlank() }.joinToString(" ")
-            }
-            if (sourceText.isNotBlank() && !compact) {
-                Text(sourceText, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            }
-
-            // Action buttons (all 48dp touch targets)
+            // Calm single-line footer: narrator/grade + at most 2 quiet icons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row {
+                Text(
+                    text = footerMeta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp)
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onFavorite) {
                         Icon(
                             imageVector = if (isFavorite) IslamicIcons.HeartFilled else IslamicIcons.Heart,
                             contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة إلى المفضلة",
-                            tint = if (isFavorite) colors.danger else colors.muted,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (isFavorite) colors.danger else colors.muted.copy(alpha = 0.8f),
+                            modifier = Modifier.size(19.dp)
                         )
                     }
-                    IconButton(onClick = onCopy) {
-                        Icon(IslamicIcons.Copy, contentDescription = "نسخ الحديث", tint = colors.muted, modifier = Modifier.size(20.dp))
-                    }
+
                     if (!compact) {
-                        IconButton(onClick = onShare) {
-                            Icon(IslamicIcons.ShareArch, contentDescription = "مشاركة الحديث", tint = colors.muted, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
-                if (onEdit != null && onDelete != null && !compact) {
-                    Row {
-                        IconButton(onClick = onEdit) {
-                            Icon(IslamicIcons.QalamScroll, contentDescription = "تعديل الحديث", tint = colors.gold, modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(onClick = onDelete) {
-                            Icon(IslamicIcons.Trash, contentDescription = "حذف الحديث", tint = colors.danger, modifier = Modifier.size(20.dp))
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(
+                                    imageVector = IslamicIcons.MoreVert,
+                                    contentDescription = "خيارات الحديث",
+                                    tint = colors.muted.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                                containerColor = colors.dialogBg
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("نسخ", color = colors.ink) },
+                                    leadingIcon = {
+                                        Icon(IslamicIcons.Copy, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onCopy()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("مشاركة", color = colors.ink) },
+                                    leadingIcon = {
+                                        Icon(IslamicIcons.ShareArch, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onShare()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("عرض التفاصيل", color = colors.ink) },
+                                    leadingIcon = {
+                                        Icon(IslamicIcons.MushafStand, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpen()
+                                    }
+                                )
+                                if (onEdit != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("تعديل", color = colors.gold) },
+                                        leadingIcon = {
+                                            Icon(IslamicIcons.QalamScroll, contentDescription = null, tint = colors.gold, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onEdit()
+                                        }
+                                    )
+                                }
+                                if (onDelete != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("حذف", color = colors.danger) },
+                                        leadingIcon = {
+                                            Icon(IslamicIcons.Trash, contentDescription = null, tint = colors.danger, modifier = Modifier.size(18.dp))
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onDelete()
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchMagnifierIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = 1.8.dp.toPx()
+        val r = size.minDimension * 0.32f
+        val cx = size.width * 0.43f
+        val cy = size.height * 0.43f
+        drawCircle(
+            color = color,
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = strokeWidth)
+        )
+        drawLine(
+            color = color,
+            start = Offset(cx + r * 0.72f, cy + r * 0.72f),
+            end = Offset(size.width * 0.86f, size.height * 0.86f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun FilterSlidersIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = 1.8.dp.toPx()
+        val y1 = size.height * 0.28f
+        val y2 = size.height * 0.50f
+        val y3 = size.height * 0.72f
+        val left = size.width * 0.16f
+        val right = size.width * 0.84f
+        val knobR = size.minDimension * 0.09f
+
+        listOf(
+            Triple(y1, size.width * 0.36f, knobR),
+            Triple(y2, size.width * 0.66f, knobR),
+            Triple(y3, size.width * 0.44f, knobR)
+        ).forEach { (y, kx, r) ->
+            if (kx - r > left) {
+                drawLine(color, Offset(left, y), Offset(kx - r, y), stroke, StrokeCap.Round)
+            }
+            if (kx + r < right) {
+                drawLine(color, Offset(kx + r, y), Offset(right, y), stroke, StrokeCap.Round)
+            }
+            drawCircle(color, r, Offset(kx, y), style = Stroke(width = stroke))
         }
     }
 }
@@ -739,7 +1253,9 @@ private fun HadithEditDialog(
     val colors = LocalWirdColors.current
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     var narrator by remember(initial) { mutableStateOf(initial?.narrator.orEmpty()) }
-    var category by remember(initial) { mutableStateOf(initial?.category?.ifBlank { "الأحاديث المضافة" } ?: "الأحاديث المضافة") }
+    var category by remember(initial) {
+        mutableStateOf(initial?.category?.ifBlank { "الأحاديث المضافة" } ?: "الأحاديث المضافة")
+    }
     var sources by remember(initial) {
         mutableStateOf(
             initial?.sources?.joinToString("\n") {
@@ -753,17 +1269,21 @@ private fun HadithEditDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = colors.dialogBg,
             border = BorderStroke(1.dp, colors.line)
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(if (initial == null) "إضافة حديث نبوي" else "تعديل الحديث", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(
+                    text = if (initial == null) "إضافة حديث نبوي" else "تعديل الحديث",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.ink
+                )
                 WirdTextField(
                     value = text,
                     onValueChange = { text = it; errorMsg = null },
@@ -775,21 +1295,36 @@ private fun HadithEditDialog(
                 WirdTextField(value = narrator, onValueChange = { narrator = it }, label = "الراوي")
                 WirdTextField(value = category, onValueChange = { category = it }, label = "التصنيف")
                 if (suggestedCategories.isNotEmpty()) {
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         suggestedCategories.take(6).forEach { cat ->
                             WirdFilterChip(cat, selected = category == cat, onClick = { category = cat })
                         }
                     }
                 }
-                WirdTextField(value = sources, onValueChange = { sources = it }, label = "المصادر (سطر لكل مصدر، مثل: صحيح البخاري - 1)", singleLine = false, minLines = 2)
+                WirdTextField(
+                    value = sources,
+                    onValueChange = { sources = it },
+                    label = "المصادر (مثال: صحيح البخاري - 1)",
+                    singleLine = false,
+                    minLines = 2
+                )
                 WirdTextField(value = grade, onValueChange = { grade = it }, label = "الدرجة")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     suggestedGrades.forEach { g ->
                         WirdFilterChip(g, selected = grade == g, onClick = { grade = g })
                     }
                 }
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     WirdAccentButton(
                         text = if (initial == null) "حفظ الحديث" else "تحديث الحديث",
                         onClick = {
@@ -800,7 +1335,9 @@ private fun HadithEditDialog(
                                 if (!ok) errorMsg = "هذا الحديث موجود مسبقاً أو تعذّر حفظه"
                             }
                         },
-                        modifier = Modifier.weight(1f).testTag("hadith_save_button")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("hadith_save_button")
                     )
                     WirdSoftButton(text = "إلغاء", onClick = onDismiss)
                 }

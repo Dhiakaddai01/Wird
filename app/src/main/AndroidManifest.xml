@@ -17,7 +17,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -47,14 +47,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".widget.WidgetConfigActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Wird.WidgetDialog" />
-
         <receiver
             android:name=".system.ReminderReceiver"
             android:exported="false" />
@@ -77,54 +69,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-
-        <receiver
-            android:name=".widget.VerseWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_verse_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_verse_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.DuaWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_dua_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_dua_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.DhikrWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_dhikr_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_dhikr_info" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.UnifiedWirdWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_unified_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_unified_info" />
-        </receiver>
     </application>
 
 </manifest>

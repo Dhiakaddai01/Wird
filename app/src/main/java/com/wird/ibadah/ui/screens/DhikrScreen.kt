@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
+import com.wird.ibadah.domain.DhikrStats
 import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.ui.components.DhikrEditDialog
 import com.wird.ibadah.ui.components.IslamicDivider
@@ -83,8 +84,8 @@ fun DhikrScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedCounterId by remember { mutableStateOf<String?>(null) }
     val counters = state.appState.dhikrCounters
-    val todayTotal = state.appState.dhikrDailyTotals[ArabicFormatting.todayKey()] ?: 0
-    val allTotal = counters.sumOf { it.total.coerceAtLeast(0) }
+    val todayTotal = DhikrStats.todaySaved(state.appState)
+    val allTotal = DhikrStats.totalSaved(state.appState)
     val activeCounter = counters.firstOrNull { it.id == selectedCounterId }
         ?: counters.firstOrNull { it.count < it.goal.coerceAtLeast(1) }
         ?: counters.firstOrNull()

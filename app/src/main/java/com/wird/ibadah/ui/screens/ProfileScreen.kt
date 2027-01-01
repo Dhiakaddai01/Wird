@@ -47,6 +47,7 @@ import com.wird.ibadah.R
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.ArabicFormatting
+import com.wird.ibadah.domain.DhikrStats
 import com.wird.ibadah.model.UserProfile
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.IslamicIcons
@@ -86,7 +87,7 @@ fun ProfileScreen(
         } else null
     }
 
-    val totalDhikr = app.dhikrCounters.sumOf { it.total.coerceAtLeast(0) }
+    val totalDhikr = DhikrStats.totalSaved(app)
     val activeChallengesCount = app.challenges.count { !it.paused }
 
     LazyColumn(

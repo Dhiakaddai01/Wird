@@ -5,12 +5,4 @@
     <string name="app_description">رفيق يومي للذكر والدعاء والتأمل</string>
     <string name="notif_channel_reminders_name">تذكيرات وِرد</string>
     <string name="notif_channel_reminders_desc">إشعارات الأذكار والأدعية اليومية</string>
-    <string name="widget_verse_label">آية للقلب</string>
-    <string name="widget_verse_desc">آيات قصيرة صافية بتصميم زجاجي — انقر على الآية لتتغير فوراً</string>
-    <string name="widget_dua_label">دعاء اللحظة</string>
-    <string name="widget_dua_desc">دعاء صافٍ مع زر قراءة أو تراجع وإعدادات مستقلة لكل ويدجت</string>
-    <string name="widget_dhikr_label">المسبحة العامة</string>
-    <string name="widget_dhikr_desc">كرة زجاجية مضيئة لمسبحة مفتوحة بدون حدود تُحفظ مباشرة داخل التطبيق</string>
-    <string name="widget_unified_label">وِردي الآن</string>
-    <string name="widget_unified_desc">ويدجت زجاجي شامل يجمع آية قصيرة أو دعاء مع مسبحة عامة مفتوحة</string>
 </resources>

@@ -62,6 +62,7 @@ import com.wird.ibadah.WirdViewModel
 import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.DailyPlanLogic
+import com.wird.ibadah.domain.DhikrStats
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.components.IslamicDivider
 import com.wird.ibadah.ui.components.IslamicIcons
@@ -97,7 +98,8 @@ fun HomeScreen(
     val totalAchievementsCount = remember(state.appState) {
         if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) AchievementEngine.generateAchievements(state.appState).size else 0
     }
-    val totalDhikr = state.appState.dhikrCounters.sumOf { it.total.coerceAtLeast(0) }
+    val totalDhikr = DhikrStats.totalSaved(state.appState)
+    val todayDhikr = DhikrStats.todaySaved(state.appState)
     val activeChallengesCount = state.appState.challenges.count { !it.paused }
     val orderedRoutes = remember(state.appState.preferences) {
         resolveOrderedHomeRoutes(state)
@@ -461,7 +463,7 @@ fun HomeScreen(
             ) {
                 WirdStatTile(
                     value = ArabicFormatting.number(totalDhikr),
-                    label = "مجموع التسبيحات المحفوظة",
+                    label = if (todayDhikr > 0) "تسبيحات محفوظة · اليوم ${ArabicFormatting.number(todayDhikr)}" else "مجموع التسبيحات المحفوظة",
                     modifier = Modifier
                         .weight(1f)
                         .liquidSpringPress(0.955f)

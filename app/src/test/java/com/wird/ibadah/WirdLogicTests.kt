@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.launch
 import java.time.Instant
 import kotlin.random.Random
 
@@ -334,159 +335,80 @@ class WirdLogicTests {
     }
 
     @Test
-    fun widgetDataLoaderPrefsAndBitmapsWorkReliably() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    fun dhikrStatsPreservesSavedTotalsAcrossDeletesAndDailyTotals() {
+        val today = com.wird.ibadah.domain.ArabicFormatting.todayKey()
 
-        // Category filter + short-verse cycling
-        val categories = com.wird.ibadah.widget.WirdWidgetDataLoader.getVerseCategories(context)
-        assertEquals(13, categories.size)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseCategory(context, "الصلاة")
-        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 125)
-        val shortPool = com.wird.ibadah.widget.WirdWidgetDataLoader.filteredShortVerses(context, "الصلاة", 125)
-        assertTrue(shortPool.isNotEmpty())
-        assertTrue(shortPool.all { it.text.trim().length <= 125 })
-
-        val firstPrayerVerse = com.wird.ibadah.widget.WirdWidgetDataLoader.currentVerseSnapshot(context)
-        assertEquals("الصلاة", firstPrayerVerse.verse.category)
-        assertTrue(firstPrayerVerse.verse.text.trim().length <= 125)
-        val nextPrayerVerse = com.wird.ibadah.widget.WirdWidgetDataLoader.advanceVerse(context)
-        assertEquals("الصلاة", nextPrayerVerse.category)
-        assertTrue("${firstPrayerVerse.verse.surah}:${firstPrayerVerse.verse.ayah}" != "${nextPrayerVerse.surah}:${nextPrayerVerse.ayah}")
-        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseCategory(context, "")
-
-        // Max verse chars clamping
-        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 20)
-        assertEquals(60, com.wird.ibadah.widget.WirdWidgetPrefs.getVerseMaxChars(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 500)
-        assertEquals(220, com.wird.ibadah.widget.WirdWidgetPrefs.getVerseMaxChars(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 125)
-
-        // Safe fallback dua & general dhikr snapshots when repository is empty
-        val duaSnap = com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context)
-        assertTrue(duaSnap.displayText.isNotBlank())
-        val dhikrSnap = com.wird.ibadah.widget.WirdWidgetDataLoader.currentDhikrSnapshot(context)
-        assertEquals(com.wird.ibadah.widget.WirdWidgetDataLoader.GENERAL_COUNTER_ID, dhikrSnap.counter.id)
-
-        // Crisp iOS 27 Liquid Glass orb & progress bar bitmaps
-        val orb = com.wird.ibadah.widget.WidgetPalette.renderDhikrOrbBitmap(
-            totalCount = 66,
-            isDark = true,
-            aura = "gold",
-            sizePx = 256
+        // Counters sum exceeds archived -> returns counters sum
+        val stateWithCounters = AppState(
+            dhikrCounters = listOf(
+                DhikrCounter(id = "c1", name = "سبحان الله", goal = 33, count = 10, total = 66),
+                DhikrCounter(id = "c2", name = "الحمد لله", goal = 33, count = 5, total = 34)
+            ),
+            dhikrArchivedTotal = 40,
+            dhikrDailyTotals = mapOf(today to 25)
         )
-        assertEquals(256, orb.width)
-        assertEquals(256, orb.height)
-        val bar = com.wird.ibadah.widget.WidgetPalette.renderProgressBarBitmap(
-            progress = 0.5f,
-            completed = false,
-            isDark = false,
-            aura = "teal"
+        assertEquals(100, com.wird.ibadah.domain.DhikrStats.totalSaved(stateWithCounters))
+        assertEquals(25, com.wird.ibadah.domain.DhikrStats.todaySaved(stateWithCounters, today))
+
+        // After deleting counters, archived total preserves historical saved tasbihs
+        val afterDelete = AppState(
+            dhikrCounters = emptyList(),
+            dhikrArchivedTotal = 100,
+            dhikrDailyTotals = mapOf(today to 25)
         )
-        assertEquals(360, bar.width)
-        assertEquals(14, bar.height)
-        orb.recycle()
-        bar.recycle()
+        assertEquals(100, com.wird.ibadah.domain.DhikrStats.totalSaved(afterDelete))
+        assertEquals(25, com.wird.ibadah.domain.DhikrStats.todaySaved(afterDelete, today))
+
+        // Daily totals higher than archived/counters still surface accurately
+        val dailyDominates = AppState(
+            dhikrCounters = listOf(DhikrCounter(id = "c1", name = "استغفر الله", goal = 100, count = 5, total = 5)),
+            dhikrArchivedTotal = 5,
+            dhikrDailyTotals = mapOf("2026-04-09" to 80, today to 45)
+        )
+        assertEquals(125, com.wird.ibadah.domain.DhikrStats.totalSaved(dailyDominates))
+        assertEquals(45, com.wird.ibadah.domain.DhikrStats.todaySaved(dailyDominates, today))
     }
 
     @Test
-    fun widgetCustomizationIsPerWidgetAndLiquidGlassAlphaIsAccurate() {
+    fun shareSyncBusAndDiskMergePreserveSequentialSharesAcrossInstances() = kotlinx.coroutines.runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val repoA = WirdRepository(context)
+        val repoB = WirdRepository(context)
+        val resolver = context.contentResolver
 
-        // Independent per-widget opacity, theme, and aura
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 30, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 90, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
-        assertEquals(30, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE))
-        assertEquals(90, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
+        repoA.saveShares(emptyList())
 
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, -25, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA)
-        assertEquals(0, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 150, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA)
-        assertEquals(100, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA))
-
-        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "light", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "dark", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
-        assertFalse(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE))
-        assertTrue(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "invalid", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA)
-        assertEquals("auto", com.wird.ibadah.widget.WirdWidgetPrefs.getThemeMode(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA))
-
-        com.wird.ibadah.widget.WirdWidgetPrefs.setDhikrAura(context, "gold", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
-        assertEquals("gold", com.wird.ibadah.widget.WirdWidgetPrefs.getDhikrAura(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setDhikrAura(context, "invalid", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
-        assertEquals("emerald", com.wird.ibadah.widget.WirdWidgetPrefs.getDhikrAura(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
-
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowSurahRef(context, false, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowSurahRef(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowSurahRef(context, true, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
-
-        // Verify exact card alpha mapping
-        assertEquals(0, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(0))
-        assertEquals(255, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(100))
-        val halfAlpha = com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(50)
-        assertTrue("Expected ~128 alpha, got $halfAlpha", halfAlpha in 126..130)
-
-        // Verify GlassCard bitmaps generate cleanly at 340x190
-        val transparentCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
-            isDark = true, opacityPercent = 0, showBorder = false
-        )
-        val opaqueCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
-            isDark = true, opacityPercent = 100, showBorder = true
-        )
-        val halfCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
-            isDark = false, opacityPercent = 50, showBorder = true
-        )
-        assertEquals(340, transparentCard.width)
-        assertEquals(190, transparentCard.height)
-        assertEquals(340, opaqueCard.width)
-        assertEquals(190, opaqueCard.height)
-        assertEquals(340, halfCard.width)
-        assertEquals(190, halfCard.height)
-        transparentCard.recycle()
-        opaqueCard.recycle()
-        halfCard.recycle()
-    }
-
-    @Test
-    fun widgetDuaReadUndoAndUnboundedTasbihPersistToAppRepo() = kotlinx.coroutines.runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val repo = WirdRepository(context)
-        repo.saveDuaItems(listOf(DuaItem(id = "dua-w1", title = "دعاء", text = "اللهم ارزقنا السكينة")))
-        repo.saveDuaReadings(emptyList())
-        com.wird.ibadah.widget.WirdWidgetPrefs.setDuaIndex(context, 0)
-        com.wird.ibadah.widget.WirdWidgetPrefs.clearLastWidgetDuaReadingAt(context, "dua-w1")
-
-        // Mark read -> isMarkedRead becomes true & reading recorded
-        com.wird.ibadah.widget.WirdWidgetUpdater.toggleDuaReadInRepo(context)
-        assertTrue(com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context).isMarkedRead)
-        assertEquals(1, repo.loadAppState().duaReadings.size)
-        assertEquals(1, repo.loadAppState().duaItems.first().readCount)
-
-        // Undo -> isMarkedRead becomes false & reading removed
-        com.wird.ibadah.widget.WirdWidgetUpdater.toggleDuaReadInRepo(context)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context).isMarkedRead)
-        assertEquals(0, repo.loadAppState().duaReadings.size)
-        assertEquals(0, repo.loadAppState().duaItems.first().readCount)
-
-        // Unbounded general Tasbih goes past 33 without capping and saves lifetime total
-        repo.saveDhikrCounters(emptyList())
-        repo.saveDhikrDailyTotals(emptyMap())
-        repo.saveDhikrArchivedTotal(0)
-        repeat(37) {
-            com.wird.ibadah.widget.WirdWidgetUpdater.incrementGeneralDhikrInRepo(context)
+        var notifications = 0
+        val collector = launch(kotlinx.coroutines.Dispatchers.Unconfined) {
+            com.wird.ibadah.data.WirdSyncBus.sharesChanged.collect {
+                notifications++
+            }
         }
-        val state = repo.loadAppState()
-        val general = state.dhikrCounters.first { it.id == com.wird.ibadah.widget.WirdWidgetDataLoader.GENERAL_COUNTER_ID }
-        assertEquals(37, general.count)
-        assertEquals(37, general.total)
-        assertEquals(37, state.dhikrArchivedTotal)
-        assertEquals(37, state.dhikrDailyTotals[com.wird.ibadah.domain.ArabicFormatting.todayKey()])
 
-        // Reset visible display count safely preserves lifetime total & archived total
-        com.wird.ibadah.widget.WirdWidgetUpdater.resetGeneralCounterDisplay(context)
-        val afterReset = repo.loadAppState()
-        val resetGeneral = afterReset.dhikrCounters.first { it.id == com.wird.ibadah.widget.WirdWidgetDataLoader.GENERAL_COUNTER_ID }
-        assertEquals(0, resetGeneral.count)
-        assertEquals(37, resetGeneral.total)
-        assertEquals(37, afterReset.dhikrArchivedTotal)
+        // First share arrives via repoA
+        val firstIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "فائدة أولى محفوظة")
+        }
+        val first = repoA.ingestShareIntent(firstIntent, resolver).getOrThrow()
+        repoA.saveShares(listOf(first) + repoA.loadAppState().shares)
+        com.wird.ibadah.data.WirdSyncBus.notifySharesChanged()
+
+        // Second share arrives from a separate instance (repoB) while app is already open
+        val secondIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "فائدة ثانية من تطبيق آخر")
+        }
+        val second = repoB.ingestShareIntent(secondIntent, resolver).getOrThrow()
+        val merged = (listOf(second) + repoB.loadAppState().shares).distinctBy { it.id }
+        repoB.saveShares(merged)
+        com.wird.ibadah.data.WirdSyncBus.notifySharesChanged()
+
+        val finalShares = repoA.loadAppState().shares
+        assertEquals(2, finalShares.size)
+        assertEquals(setOf(first.id, second.id), finalShares.map { it.id }.toSet())
+        assertTrue("Expected WirdSyncBus notifications, got $notifications", notifications >= 2)
+
+        collector.cancel()
     }
 }

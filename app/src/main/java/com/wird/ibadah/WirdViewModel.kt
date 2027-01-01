@@ -12,21 +12,19 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wird.ibadah.data.WirdRepository
+import com.wird.ibadah.data.WirdSyncBus
 import com.wird.ibadah.domain.AchievementEngine
 import com.wird.ibadah.domain.ArabicFormatting
 import com.wird.ibadah.domain.ChallengeLogic
 import com.wird.ibadah.domain.ChallengeTemplate
 import com.wird.ibadah.domain.DailyPlanLogic
+import com.wird.ibadah.domain.DhikrStats
 import com.wird.ibadah.domain.DuaTrackingLogic
 import com.wird.ibadah.domain.ThematicVerses
 import com.wird.ibadah.model.*
 import com.wird.ibadah.system.HapticsHelper
 import com.wird.ibadah.system.NotificationHelper
 import com.wird.ibadah.system.ReminderScheduler
-import com.wird.ibadah.widget.WirdWidgetKeys
-import com.wird.ibadah.widget.WirdWidgetPrefs
-import com.wird.ibadah.widget.WirdWidgetSyncBus
-import com.wird.ibadah.widget.WirdWidgetUpdater
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,14 +78,18 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     private var toastJob: Job? = null
     private var userChangedVerse = false
     private val initialLoadComplete = CompletableDeferred<Unit>()
-    private val sharesMutex = Mutex()
     private val processedIntentKeys = LinkedHashSet<String>()
 
     init {
         loadInitialData()
         viewModelScope.launch {
-            WirdWidgetSyncBus.events.collect {
-                syncFromWidgets()
+            WirdSyncBus.sharesChanged.collect {
+                syncSharesFromDisk()
+            }
+        }
+        viewModelScope.launch {
+            WirdSyncBus.dhikrChanged.collect {
+                syncDhikrFromDisk()
             }
         }
     }
@@ -114,14 +116,20 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     loaded
                 }
 
+                val reconciledDhikrTotal = DhikrStats.totalSaved(syncedLoaded)
+                val finalLoaded = if (reconciledDhikrTotal != syncedLoaded.dhikrArchivedTotal) {
+                    withContext(Dispatchers.IO) { repository.saveDhikrArchivedTotal(reconciledDhikrTotal) }
+                    syncedLoaded.copy(dhikrArchivedTotal = reconciledDhikrTotal)
+                } else syncedLoaded
+
                 val featured = ThematicVerses.pickVerse(groups)
                 _uiState.update { current ->
                     // Never clobber any shares that may have arrived while loading
                     val mergedShares = if (current.appState.shares.isNotEmpty()) {
-                        (current.appState.shares + syncedLoaded.shares).distinctBy { it.id }
-                    } else syncedLoaded.shares
+                        (current.appState.shares + finalLoaded.shares).distinctBy { it.id }
+                    } else finalLoaded.shares
                     current.copy(
-                        appState = syncedLoaded.copy(shares = mergedShares),
+                        appState = finalLoaded.copy(shares = mergedShares),
                         thematicGroups = groups,
                         featuredVerse = if (userChangedVerse) current.featuredVerse else featured,
                         hadithCatalog = hadiths,
@@ -144,89 +152,52 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(hasNotificationPermission = NotificationHelper.hasNotificationPermission(context)) }
     }
 
-    fun openRouteFromIntent(intent: Intent?) {
-        val routeId = intent?.getStringExtra(WirdWidgetKeys.EXTRA_OPEN_ROUTE)?.trim().orEmpty()
-        if (routeId.isBlank()) return
-        val target = WirdRoute.fromIdOrNull(routeId) ?: return
-        intent?.removeExtra(WirdWidgetKeys.EXTRA_OPEN_ROUTE)
-        navigate(target)
-    }
-
-    fun syncFromWidgets() {
+    fun syncSharesFromDisk() {
         viewModelScope.launch {
             initialLoadComplete.await()
-            val fresh = withContext(Dispatchers.IO) { repository.loadAppState() }
+            val freshShares = withContext(Dispatchers.IO) {
+                WirdSyncBus.sharesMutex.withLock { repository.loadAppState().shares }
+            }
+            _uiState.update { current ->
+                if (current.appState.shares == freshShares) current
+                else current.copy(appState = current.appState.copy(shares = freshShares))
+            }
+        }
+    }
+
+    fun syncDhikrFromDisk() {
+        viewModelScope.launch {
+            initialLoadComplete.await()
+            val fresh = withContext(Dispatchers.IO) {
+                WirdSyncBus.dhikrMutex.withLock { repository.loadAppState() }
+            }
             _uiState.update { current ->
                 current.copy(
                     appState = current.appState.copy(
                         dhikrCounters = fresh.dhikrCounters,
                         dhikrDailyTotals = fresh.dhikrDailyTotals,
-                        dhikrArchivedTotal = fresh.dhikrArchivedTotal,
-                        duaItems = fresh.duaItems,
-                        duaReadings = fresh.duaReadings,
-                        quranFavorites = fresh.quranFavorites
+                        dhikrArchivedTotal = DhikrStats.totalSaved(fresh)
                     )
                 )
             }
         }
     }
 
-    fun notifyWidgetsUpdated() {
-        viewModelScope.launch(Dispatchers.IO) {
-            WirdWidgetUpdater.updateAll(context)
+    fun syncExternalChanges() {
+        viewModelScope.launch {
+            initialLoadComplete.await()
+            val fresh = withContext(Dispatchers.IO) { repository.loadAppState() }
+            _uiState.update { current ->
+                current.copy(
+                    appState = current.appState.copy(
+                        shares = fresh.shares,
+                        dhikrCounters = fresh.dhikrCounters,
+                        dhikrDailyTotals = fresh.dhikrDailyTotals,
+                        dhikrArchivedTotal = DhikrStats.totalSaved(fresh)
+                    )
+                )
+            }
         }
-    }
-
-    fun refreshAllWidgets() {
-        viewModelScope.launch(Dispatchers.IO) {
-            WirdWidgetUpdater.updateAll(context)
-        }
-        showToast("تم تحديث جميع الويدجات.")
-    }
-
-    fun setWidgetVerseCategory(category: String) {
-        WirdWidgetPrefs.setVerseCategory(context, category)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetDuaImportantOnly(enabled: Boolean) {
-        WirdWidgetPrefs.setDuaImportantOnly(context, enabled)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetOpacityPercent(percent: Int) {
-        WirdWidgetPrefs.setOpacityPercent(context, percent)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetThemeMode(mode: String) {
-        WirdWidgetPrefs.setThemeMode(context, mode)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetTextScale(scale: String) {
-        WirdWidgetPrefs.setTextScale(context, scale)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetShowBorder(show: Boolean) {
-        WirdWidgetPrefs.setShowBorder(context, show)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetShowVerseBadge(show: Boolean) {
-        WirdWidgetPrefs.setShowVerseBadge(context, show)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetShowShareButton(show: Boolean) {
-        WirdWidgetPrefs.setShowShareButton(context, show)
-        notifyWidgetsUpdated()
-    }
-
-    fun setWidgetShowResetButton(show: Boolean) {
-        WirdWidgetPrefs.setShowResetButton(context, show)
-        notifyWidgetsUpdated()
     }
 
     fun vibrate(pattern: String = "tap") {
@@ -405,7 +376,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         updateAppState { it.copy(quranFavorites = updated) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveQuranFavorites(updated)
-            WirdWidgetUpdater.updateAll(context)
         }
         showToast(if (exists) "أُزيلت الآية من المفضلة." else "أُضيفت الآية إلى المفضلة.")
     }
@@ -432,7 +402,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             total = (item.total + applied).coerceAtLeast(0),
             activityDates = nextDates
         )
-        val nextArchived = (_uiState.value.appState.dhikrArchivedTotal + applied.coerceAtLeast(0)).coerceAtLeast(0)
+        val minCountersSum = list.sumOf { it.total.coerceAtLeast(0) }
+        val nextArchived = (_uiState.value.appState.dhikrArchivedTotal + applied).coerceAtLeast(minCountersSum)
         val nextDailyTotals = _uiState.value.appState.dhikrDailyTotals.toMutableMap()
         if (applied != 0) {
             nextDailyTotals[today] = ((nextDailyTotals[today] ?: 0) + applied).coerceAtLeast(0)
@@ -441,10 +412,12 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(dhikrCounters = list, dhikrArchivedTotal = nextArchived, dhikrDailyTotals = nextDailyTotals)
         }
         viewModelScope.launch(Dispatchers.IO) {
-            repository.saveDhikrCounters(list)
-            repository.saveDhikrArchivedTotal(nextArchived)
-            repository.saveDhikrDailyTotals(nextDailyTotals)
-            WirdWidgetUpdater.updateAll(context)
+            WirdSyncBus.dhikrMutex.withLock {
+                repository.saveDhikrCounters(list)
+                repository.saveDhikrArchivedTotal(nextArchived)
+                repository.saveDhikrDailyTotals(nextDailyTotals)
+            }
+            WirdSyncBus.notifyDhikrChanged()
         }
         if (nextCount == goal) {
             vibrate("success")
@@ -477,8 +450,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         updateAppState { it.copy(dhikrCounters = list) }
         viewModelScope.launch(Dispatchers.IO) {
-            repository.saveDhikrCounters(list)
-            WirdWidgetUpdater.updateAll(context)
+            WirdSyncBus.dhikrMutex.withLock { repository.saveDhikrCounters(list) }
+            WirdSyncBus.notifyDhikrChanged()
         }
     }
 
@@ -486,21 +459,25 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val list = _uiState.value.appState.dhikrCounters.map { if (it.id == id) it.copy(count = 0) else it }
         updateAppState { it.copy(dhikrCounters = list) }
         viewModelScope.launch(Dispatchers.IO) {
-            repository.saveDhikrCounters(list)
-            WirdWidgetUpdater.updateAll(context)
+            WirdSyncBus.dhikrMutex.withLock { repository.saveDhikrCounters(list) }
+            WirdSyncBus.notifyDhikrChanged()
         }
     }
 
     fun deleteDhikrCounter(id: String) {
+        val preservedTotal = DhikrStats.totalSaved(_uiState.value.appState)
         val list = _uiState.value.appState.dhikrCounters.filterNot { it.id == id }
         val orphaned = _uiState.value.appState.reminders.filter { it.kind == "dhikr" && it.itemId == id }
         orphaned.forEach { ReminderScheduler.cancelReminder(context, it.id) }
         val remainingReminders = _uiState.value.appState.reminders.filterNot { it.kind == "dhikr" && it.itemId == id }
-        updateAppState { it.copy(dhikrCounters = list, reminders = remainingReminders) }
+        updateAppState { it.copy(dhikrCounters = list, dhikrArchivedTotal = preservedTotal, reminders = remainingReminders) }
         viewModelScope.launch(Dispatchers.IO) {
-            repository.saveDhikrCounters(list)
-            if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
-            WirdWidgetUpdater.updateAll(context)
+            WirdSyncBus.dhikrMutex.withLock {
+                repository.saveDhikrCounters(list)
+                repository.saveDhikrArchivedTotal(preservedTotal)
+                if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
+            }
+            WirdSyncBus.notifyDhikrChanged()
         }
     }
 
@@ -536,7 +513,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         updateAppState { it.copy(duaItems = list) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDuaItems(list)
-            WirdWidgetUpdater.updateAll(context)
         }
     }
 
@@ -551,7 +527,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveDuaItems(list)
             repository.saveDuaFavorites(favs)
             if (orphaned.isNotEmpty()) repository.saveReminders(remainingReminders)
-            WirdWidgetUpdater.updateAll(context)
         }
     }
 
@@ -563,7 +538,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         updateAppState { it.copy(duaFavorites = updated) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDuaFavorites(updated)
-            WirdWidgetUpdater.updateAll(context)
         }
     }
 
@@ -575,7 +549,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         updateAppState { it.copy(duaItems = updated) }
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDuaItems(updated)
-            WirdWidgetUpdater.updateAll(context)
         }
         val isNow = updated.firstOrNull { it.id == id }?.important == true
         showToast(if (isNow) "بدأ تتبع هذا الدعاء." else "أُلغي تتبع هذا الدعاء.")
@@ -592,7 +565,6 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveDuaReadings(readings)
             repository.saveDuaItems(items)
-            WirdWidgetUpdater.updateAll(context)
         }
         showToast("سُجّلت قراءة الدعاء في ${ArabicFormatting.formatIsoTime(now.toString())}.")
     }
@@ -870,15 +842,20 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             // Wait for initial state load so loadInitialData() can NEVER overwrite this share
             initialLoadComplete.await()
-            sharesMutex.withLock {
+            WirdSyncBus.sharesMutex.withLock {
                 val res = withContext(Dispatchers.IO) {
                     repository.ingestShareIntent(snapshot, context.contentResolver)
                 }
                 res.onSuccess { shareItem ->
-                    val currentShares = _uiState.value.appState.shares
-                    val updated = listOf(shareItem) + currentShares.filterNot { it.id == shareItem.id }
+                    val updated = withContext(Dispatchers.IO) {
+                        val diskShares = repository.loadAppState().shares
+                        val merged = (listOf(shareItem) + diskShares + _uiState.value.appState.shares)
+                            .distinctBy { it.id }
+                        repository.saveShares(merged)
+                        merged
+                    }
                     updateAppState { it.copy(shares = updated) }
-                    withContext(Dispatchers.IO) { repository.saveShares(updated) }
+                    WirdSyncBus.notifySharesChanged()
                     vibrate("success")
                     showToast("تم حفظ المشاركة في مشاركاتي فوراً.")
                 }.onFailure { err ->
@@ -910,10 +887,16 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             initialLoadComplete.await()
-            sharesMutex.withLock {
-                val updated = listOf(share) + _uiState.value.appState.shares
+            WirdSyncBus.sharesMutex.withLock {
+                val updated = withContext(Dispatchers.IO) {
+                    val diskShares = repository.loadAppState().shares
+                    val merged = (listOf(share) + diskShares + _uiState.value.appState.shares)
+                        .distinctBy { it.id }
+                    repository.saveShares(merged)
+                    merged
+                }
                 updateAppState { it.copy(shares = updated) }
-                withContext(Dispatchers.IO) { repository.saveShares(updated) }
+                WirdSyncBus.notifySharesChanged()
             }
             vibrate("success")
             showToast("تمت إضافة المشاركة إلى مشاركاتي.")
@@ -924,11 +907,13 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteShare(shareId: String) {
         viewModelScope.launch {
             initialLoadComplete.await()
-            sharesMutex.withLock {
+            WirdSyncBus.sharesMutex.withLock {
                 val remaining = withContext(Dispatchers.IO) {
-                    repository.deleteShareWithMedia(shareId, _uiState.value.appState.shares)
+                    val diskShares = repository.loadAppState().shares
+                    repository.deleteShareWithMedia(shareId, diskShares)
                 }
                 updateAppState { it.copy(shares = remaining) }
+                WirdSyncBus.notifySharesChanged()
             }
             showToast("حُذفت المشاركة ومرفقاتها.")
         }
@@ -962,10 +947,15 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         if (destination == "shares") {
             viewModelScope.launch {
                 initialLoadComplete.await()
-                sharesMutex.withLock {
-                    val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = "shares") else it }
+                WirdSyncBus.sharesMutex.withLock {
+                    val updatedShares = withContext(Dispatchers.IO) {
+                        val diskShares = repository.loadAppState().shares
+                        val next = diskShares.map { if (it.id == shareId) it.copy(savedTo = "shares") else it }
+                        repository.saveShares(next)
+                        next
+                    }
                     updateAppState { it.copy(shares = updatedShares) }
-                    withContext(Dispatchers.IO) { repository.saveShares(updatedShares) }
+                    WirdSyncBus.notifySharesChanged()
                 }
             }
             showToast("ستبقى المشاركة في قسم مشاركاتي فقط.")
@@ -1026,10 +1016,15 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             initialLoadComplete.await()
-            sharesMutex.withLock {
-                val updatedShares = _uiState.value.appState.shares.map { if (it.id == shareId) it.copy(savedTo = destination) else it }
+            WirdSyncBus.sharesMutex.withLock {
+                val updatedShares = withContext(Dispatchers.IO) {
+                    val diskShares = repository.loadAppState().shares
+                    val next = diskShares.map { if (it.id == shareId) it.copy(savedTo = destination) else it }
+                    repository.saveShares(next)
+                    next
+                }
                 updateAppState { it.copy(shares = updatedShares) }
-                withContext(Dispatchers.IO) { repository.saveShares(updatedShares) }
+                WirdSyncBus.notifySharesChanged()
             }
         }
         showToast("حُفظت نسخة في ${destLabels[destination]}.")

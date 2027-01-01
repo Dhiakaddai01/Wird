@@ -19,8 +19,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        viewModel.handleIncomingShareIntent(intent)
-        viewModel.openRouteFromIntent(intent)
+        if (savedInstanceState == null) {
+            viewModel.handleIncomingShareIntent(intent)
+        }
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -58,12 +59,11 @@ class MainActivity : ComponentActivity() {
         }
         setIntent(intent)
         viewModel.handleIncomingShareIntent(intent)
-        viewModel.openRouteFromIntent(intent)
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.refreshNotificationPermissionState()
-        viewModel.syncFromWidgets()
+        viewModel.syncExternalChanges()
     }
 }

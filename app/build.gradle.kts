@@ -80,7 +80,8 @@ dependencies {
     // implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.okhttp)
+    // Removed: app is 100% offline with zero network requests
+    // implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.appwidget)

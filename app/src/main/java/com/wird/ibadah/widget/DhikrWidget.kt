@@ -14,6 +14,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -21,7 +22,6 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -42,8 +42,14 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.wird.ibadah.R
 import com.wird.ibadah.domain.ArabicFormatting
-import kotlin.math.roundToInt
 
+/**
+ * Standout iOS 27 Liquid Glass General Tasbih Orb Widget.
+ * - UNBOUNDED general counter (no fixed 33 limit — counts continuously forever).
+ * - Every single tap saves directly to the app (counter, daily totals, archived lifetime total).
+ * - Luminous orbital bead glides endlessly in 33-count glowing cycles with milestone halos.
+ * - Dedicated three-dots (⋯) button opens ONLY this widget's popover settings.
+ */
 class DhikrGlanceWidget : GlanceAppWidget() {
 
     override val stateDefinition = PreferencesGlanceStateDefinition
@@ -51,34 +57,33 @@ class DhikrGlanceWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(
         setOf(
             DpSize(130.dp, 120.dp),
-            DpSize(250.dp, 64.dp),
-            DpSize(250.dp, 120.dp)
+            DpSize(250.dp, 68.dp),
+            DpSize(250.dp, 130.dp)
         )
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val openConfig = WirdWidgetUpdater.openWidgetConfigAction(context, WirdWidgetPrefs.TYPE_DHIKR)
         provideContent {
             val revision = currentState<Preferences>()[WirdWidgetKeys.REVISION] ?: 0L
             val renderData = remember(revision) {
                 val snap = WirdWidgetDataLoader.currentDhikrSnapshot(context)
-                val palette = WidgetPalette.colorsFor(context)
-                val scale = WirdWidgetPrefs.getTextScaleFactor(context)
-                val showBorder = WirdWidgetPrefs.isShowBorder(context)
-                val showReset = WirdWidgetPrefs.isShowResetButton(context)
+                val palette = WidgetPalette.colorsFor(context, WirdWidgetPrefs.TYPE_DHIKR)
+                val showBorder = WirdWidgetPrefs.isShowBorder(context, WirdWidgetPrefs.TYPE_DHIKR)
                 val cardBg = WidgetPalette.renderGlassCardBitmap(
                     isDark = palette.isDark,
                     opacityPercent = palette.opacityPercent,
                     showBorder = showBorder
                 )
-                val ringBitmap = WidgetPalette.renderDhikrRingBitmap(
-                    count = snap.counter.count,
-                    goal = snap.counter.goal,
+                val orbBitmap = WidgetPalette.renderDhikrOrbBitmap(
+                    totalCount = snap.counter.count,
                     isDark = palette.isDark,
-                    sizePx = 192
+                    aura = palette.aura,
+                    sizePx = 256
                 )
-                DhikrRenderData(snap, palette, scale, showReset, cardBg, ringBitmap)
+                DhikrRenderData(snap, palette, cardBg, orbBitmap)
             }
-            DhikrWidgetContent(data = renderData)
+            DhikrWidgetContent(data = renderData, openConfigAction = openConfig)
         }
     }
 }
@@ -86,38 +91,45 @@ class DhikrGlanceWidget : GlanceAppWidget() {
 private data class DhikrRenderData(
     val snap: DhikrWidgetSnapshot,
     val palette: WidgetColors,
-    val textScale: Float,
-    val showReset: Boolean,
     val cardBg: Bitmap,
-    val ringBitmap: Bitmap
+    val orbBitmap: Bitmap
 )
 
 @Composable
-private fun DhikrWidgetContent(data: DhikrRenderData) {
+private fun DhikrWidgetContent(
+    data: DhikrRenderData,
+    openConfigAction: Action
+) {
     val size = LocalSize.current
     val isStrip = size.height < 95.dp && size.width >= 200.dp
     val isWide = size.width >= 220.dp && !isStrip
 
     when {
-        isStrip -> DhikrHorizontalStrip(data)
-        isWide -> DhikrWideCard(data)
-        else -> DhikrSquareRingCard(data)
+        isStrip -> DhikrOrbStrip(data, openConfigAction)
+        isWide -> DhikrOrbWide(data, openConfigAction)
+        else -> DhikrOrbSquare(data, openConfigAction)
     }
 }
 
 @Composable
-private fun DhikrSquareRingCard(data: DhikrRenderData) {
+private fun DhikrOrbSquare(
+    data: DhikrRenderData,
+    openConfigAction: Action
+) {
     val snap = data.snap
     val palette = data.palette
-    val counter = snap.counter
-    val goal = counter.goal.coerceAtLeast(1)
-    val completed = counter.count >= goal
-    val nameSp = (11f * data.textScale).roundToInt().coerceIn(9, 15).sp
+    val count = snap.counter.count
+    val isMilestone = count > 0 && (count % 33 == 0 || count % 100 == 0)
+    val countSp = when {
+        count >= 10000 -> 18.sp
+        count >= 1000 -> 22.sp
+        else -> 27.sp
+    }
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
+            .cornerRadius(30.dp)
     ) {
         Image(
             provider = ImageProvider(data.cardBg),
@@ -125,127 +137,91 @@ private fun DhikrSquareRingCard(data: DhikrRenderData) {
             contentScale = ContentScale.FillBounds,
             modifier = GlanceModifier.fillMaxSize()
         )
+        // Main tap zone — glowing Liquid Glass Tasbih Orb
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .clickable(actionRunCallback<IncrementDhikrAction>()),
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Text(
-                text = counter.name,
-                style = TextStyle(
-                    color = if (completed) palette.gold else palette.ink,
-                    fontSize = nameSp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                ),
-                maxLines = 1,
-                modifier = GlanceModifier.fillMaxWidth()
-            )
-
-            Spacer(modifier = GlanceModifier.height(4.dp))
-
-            // Dedicated interactive Tasbih ring
+            Spacer(modifier = GlanceModifier.height(10.dp))
             Box(
-                modifier = GlanceModifier
-                    .size(82.dp)
-                    .clickable(actionRunCallback<IncrementDhikrAction>()),
+                modifier = GlanceModifier.size(96.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    provider = ImageProvider(data.ringBitmap),
-                    contentDescription = "تسبيح",
+                    provider = ImageProvider(data.orbBitmap),
+                    contentDescription = "انقر للتسبيح",
                     modifier = GlanceModifier.fillMaxSize()
                 )
-                Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
-                    Text(
-                        text = ArabicFormatting.number(counter.count),
-                        style = TextStyle(
-                            color = if (completed) palette.gold else palette.ink,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Text(
-                        text = "/ ${ArabicFormatting.number(goal)}",
-                        style = TextStyle(
-                            color = palette.muted,
-                            fontSize = 10.sp
-                        )
-                    )
-                }
-            }
-
-            Spacer(modifier = GlanceModifier.height(5.dp))
-
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                if (data.showReset) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(34.dp)
-                            .background(palette.pillBg)
-                            .cornerRadius(11.dp)
-                            .clickable(actionRunCallback<ResetDhikrAction>()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_reset),
-                            contentDescription = if (snap.resetArmed) "اضغط مجدداً للتصفير" else "تصفير",
-                            colorFilter = ColorFilter.tint(
-                                if (snap.resetArmed) palette.danger else palette.muted
-                            ),
-                            modifier = GlanceModifier.size(15.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
-                    text = if (snap.resetArmed) "تأكيد؟" else "اليوم ${ArabicFormatting.number(snap.todayTotal)}",
+                    text = ArabicFormatting.number(count),
                     style = TextStyle(
-                        color = if (snap.resetArmed) palette.danger else palette.muted,
-                        fontSize = 9.sp,
-                        fontWeight = if (snap.resetArmed) FontWeight.Bold else FontWeight.Normal
+                        color = if (isMilestone) palette.gold else palette.ink,
+                        fontSize = countSp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     ),
                     maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Box(
-                    modifier = GlanceModifier
-                        .size(34.dp)
-                        .background(palette.pillBg)
-                        .cornerRadius(11.dp)
-                        .clickable(actionRunCallback<NextDhikrAction>()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_next),
-                        contentDescription = "الذكر التالي",
-                        colorFilter = ColorFilter.tint(palette.ink),
-                        modifier = GlanceModifier.size(15.dp)
-                    )
-                }
+            }
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = "اليوم ${ArabicFormatting.number(snap.todayTotal)}",
+                style = TextStyle(
+                    color = palette.muted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                maxLines = 1
+            )
+        }
+        // Floating 3-dots trigger in top corner
+        Row(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Box(
+                modifier = GlanceModifier
+                    .size(28.dp)
+                    .cornerRadius(14.dp)
+                    .clickable(openConfigAction),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_widget_more),
+                    contentDescription = "إعدادات المسبحة",
+                    colorFilter = ColorFilter.tint(palette.moreTint),
+                    modifier = GlanceModifier.size(16.dp)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DhikrWideCard(data: DhikrRenderData) {
+private fun DhikrOrbWide(
+    data: DhikrRenderData,
+    openConfigAction: Action
+) {
     val snap = data.snap
     val palette = data.palette
-    val counter = snap.counter
-    val goal = counter.goal.coerceAtLeast(1)
-    val completed = counter.count >= goal
-    val titleSp = (15f * data.textScale).roundToInt().coerceIn(12, 20).sp
+    val count = snap.counter.count
+    val isMilestone = count > 0 && (count % 33 == 0 || count % 100 == 0)
+    val countSp = when {
+        count >= 10000 -> 20.sp
+        count >= 1000 -> 24.sp
+        else -> 28.sp
+    }
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
+            .cornerRadius(30.dp)
     ) {
         Image(
             provider = ImageProvider(data.cardBg),
@@ -256,137 +232,104 @@ private fun DhikrWideCard(data: DhikrRenderData) {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .clickable(actionRunCallback<IncrementDhikrAction>()),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
             Column(
                 modifier = GlanceModifier.defaultWeight(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                Box(
-                    modifier = GlanceModifier
-                        .background(palette.goldPillBg)
-                        .cornerRadius(10.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (completed) "اكتمل الورد" else "المسبحة السريعة",
-                        style = TextStyle(
-                            color = palette.gold,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
-                }
-                Spacer(modifier = GlanceModifier.height(6.dp))
                 Text(
-                    text = counter.name,
+                    text = "المسبحة العامة",
                     style = TextStyle(
                         color = palette.ink,
-                        fontSize = titleSp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 2
-                )
-                Spacer(modifier = GlanceModifier.height(4.dp))
-                Text(
-                    text = if (snap.resetArmed) "اضغط التصفير مرة أخرى للتأكيد"
-                    else "إجمالي اليوم: ${ArabicFormatting.number(snap.todayTotal)}",
-                    style = TextStyle(
-                        color = if (snap.resetArmed) palette.danger else palette.muted,
-                        fontSize = 10.sp
                     ),
                     maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.height(8.dp))
-                Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
-                    if (data.showReset) {
-                        Box(
-                            modifier = GlanceModifier
-                                .size(36.dp)
-                                .background(palette.pillBg)
-                                .cornerRadius(12.dp)
-                                .clickable(actionRunCallback<ResetDhikrAction>()),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                provider = ImageProvider(R.drawable.ic_widget_reset),
-                                contentDescription = "تصفير",
-                                colorFilter = ColorFilter.tint(
-                                    if (snap.resetArmed) palette.danger else palette.muted
-                                ),
-                                modifier = GlanceModifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = GlanceModifier.width(7.dp))
-                    }
-                    Box(
-                        modifier = GlanceModifier
-                            .size(36.dp)
-                            .background(palette.pillBg)
-                            .cornerRadius(12.dp)
-                            .clickable(actionRunCallback<NextDhikrAction>()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_next),
-                            contentDescription = "الذكر التالي",
-                            colorFilter = ColorFilter.tint(palette.ink),
-                            modifier = GlanceModifier.size(16.dp)
-                        )
-                    }
-                }
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Text(
+                    text = "اليوم ${ArabicFormatting.number(snap.todayTotal)} • الإجمالي ${ArabicFormatting.number(snap.lifetimeTotal)}",
+                    style = TextStyle(
+                        color = if (isMilestone) palette.gold else palette.muted,
+                        fontSize = 11.sp
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Text(
+                    text = "مفتوحة بلا حدود — انقر للتسبيح",
+                    style = TextStyle(
+                        color = palette.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = 1
+                )
             }
-
             Spacer(modifier = GlanceModifier.width(12.dp))
-
             Box(
-                modifier = GlanceModifier
-                    .size(94.dp)
-                    .clickable(actionRunCallback<IncrementDhikrAction>()),
+                modifier = GlanceModifier.size(100.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    provider = ImageProvider(data.ringBitmap),
-                    contentDescription = "تسبيح",
+                    provider = ImageProvider(data.orbBitmap),
+                    contentDescription = "انقر للتسبيح",
                     modifier = GlanceModifier.fillMaxSize()
                 )
-                Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
-                    Text(
-                        text = ArabicFormatting.number(counter.count),
-                        style = TextStyle(
-                            color = if (completed) palette.gold else palette.ink,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Text(
-                        text = "/ ${ArabicFormatting.number(goal)}",
-                        style = TextStyle(
-                            color = palette.muted,
-                            fontSize = 11.sp
-                        )
-                    )
-                }
+                Text(
+                    text = ArabicFormatting.number(count),
+                    style = TextStyle(
+                        color = if (isMilestone) palette.gold else palette.ink,
+                        fontSize = countSp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+        // Floating 3-dots trigger in top corner
+        Row(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Spacer(modifier = GlanceModifier.defaultWeight())
+            Box(
+                modifier = GlanceModifier
+                    .size(28.dp)
+                    .cornerRadius(14.dp)
+                    .clickable(openConfigAction),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_widget_more),
+                    contentDescription = "إعدادات المسبحة",
+                    colorFilter = ColorFilter.tint(palette.moreTint),
+                    modifier = GlanceModifier.size(16.dp)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DhikrHorizontalStrip(data: DhikrRenderData) {
+private fun DhikrOrbStrip(
+    data: DhikrRenderData,
+    openConfigAction: Action
+) {
     val snap = data.snap
     val palette = data.palette
-    val counter = snap.counter
-    val goal = counter.goal.coerceAtLeast(1)
-    val completed = counter.count >= goal
+    val count = snap.counter.count
+    val isMilestone = count > 0 && (count % 33 == 0 || count % 100 == 0)
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(22.dp)
+            .cornerRadius(24.dp)
     ) {
         Image(
             provider = ImageProvider(data.cardBg),
@@ -397,79 +340,67 @@ private fun DhikrHorizontalStrip(data: DhikrRenderData) {
         Row(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Box(
+            Row(
                 modifier = GlanceModifier
-                    .size(44.dp)
+                    .defaultWeight()
                     .clickable(actionRunCallback<IncrementDhikrAction>()),
-                contentAlignment = Alignment.Center
+                verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                Image(
-                    provider = ImageProvider(data.ringBitmap),
-                    contentDescription = "تسبيح",
-                    modifier = GlanceModifier.fillMaxSize()
-                )
-                Text(
-                    text = ArabicFormatting.number(counter.count),
-                    style = TextStyle(
-                        color = if (completed) palette.gold else palette.ink,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
+                Box(
+                    modifier = GlanceModifier.size(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(data.orbBitmap),
+                        contentDescription = "تسبيح",
+                        modifier = GlanceModifier.fillMaxSize()
                     )
-                )
+                    Text(
+                        text = ArabicFormatting.number(count),
+                        style = TextStyle(
+                            color = if (isMilestone) palette.gold else palette.ink,
+                            fontSize = if (count >= 1000) 11.sp else 13.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "المسبحة العامة",
+                        style = TextStyle(
+                            color = palette.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "اليوم ${ArabicFormatting.number(snap.todayTotal)} • انقر للتسبيح",
+                        style = TextStyle(
+                            color = palette.muted,
+                            fontSize = 10.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
-            Spacer(modifier = GlanceModifier.width(10.dp))
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    text = counter.name,
-                    style = TextStyle(
-                        color = palette.ink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-                Text(
-                    text = "${ArabicFormatting.number(counter.count)} / ${ArabicFormatting.number(goal)} • اليوم ${ArabicFormatting.number(snap.todayTotal)}",
-                    style = TextStyle(
-                        color = if (completed) palette.gold else palette.muted,
-                        fontSize = 10.sp
-                    ),
-                    maxLines = 1
-                )
-            }
-            Spacer(modifier = GlanceModifier.width(8.dp))
             Box(
                 modifier = GlanceModifier
-                    .size(38.dp)
-                    .background(palette.pillBg)
-                    .cornerRadius(12.dp)
-                    .clickable(actionRunCallback<NextDhikrAction>()),
+                    .size(30.dp)
+                    .cornerRadius(15.dp)
+                    .clickable(openConfigAction),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    provider = ImageProvider(R.drawable.ic_widget_next),
-                    contentDescription = "تبديل الذكر",
-                    colorFilter = ColorFilter.tint(palette.ink),
+                    provider = ImageProvider(R.drawable.ic_widget_more),
+                    contentDescription = "إعدادات المسبحة",
+                    colorFilter = ColorFilter.tint(palette.moreTint),
                     modifier = GlanceModifier.size(16.dp)
-                )
-            }
-            Spacer(modifier = GlanceModifier.width(7.dp))
-            Box(
-                modifier = GlanceModifier
-                    .size(40.dp)
-                    .background(palette.accentPillBg)
-                    .cornerRadius(13.dp)
-                    .clickable(actionRunCallback<IncrementDhikrAction>()),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_plus),
-                    contentDescription = "تسبيحة واحدة",
-                    colorFilter = ColorFilter.tint(palette.onAccent),
-                    modifier = GlanceModifier.size(18.dp)
                 )
             }
         }

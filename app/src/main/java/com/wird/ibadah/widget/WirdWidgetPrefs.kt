@@ -10,23 +10,27 @@ object WirdWidgetPrefs {
     private const val KEY_VERSE_INDEX = "verse_index"
     private const val KEY_DUA_INDEX = "dua_index"
     private const val KEY_DUA_IMPORTANT_ONLY = "dua_important_only"
+    private const val KEY_DUA_LAST_READING_MAP = "dua_last_reading_id_"
     private const val KEY_DHIKR_ID = "dhikr_id"
     private const val KEY_UNIFIED_MODE = "unified_mode"
     private const val KEY_RESET_ARMED_UNTIL = "reset_armed_until"
     private const val KEY_REVISION = "revision"
 
-    // Visual & layout customization keys
-    private const val KEY_OPACITY_PERCENT = "opacity_percent" // 0 (fully transparent) .. 100 (solid)
-    private const val KEY_THEME_MODE = "theme_mode"           // "auto", "dark", "light"
-    private const val KEY_TEXT_SCALE = "text_scale"           // "small", "normal", "large"
-    private const val KEY_SHOW_BORDER = "show_border"
-    private const val KEY_SHOW_VERSE_BADGE = "show_verse_badge"
-    private const val KEY_SHOW_SHARE_BUTTON = "show_share_button"
-    private const val KEY_SHOW_RESET_BUTTON = "show_reset_button"
+    // Per-widget customization prefix helper
+    private fun k(type: String, name: String) = "w_${type}_${name}"
+
+    const val TYPE_VERSE = "verse"
+    const val TYPE_DUA = "dua"
+    const val TYPE_DHIKR = "dhikr"
+    const val TYPE_UNIFIED = "unified"
+
+    const val DEFAULT_OPACITY = 82
+    const val DEFAULT_VERSE_MAX_CHARS = 125
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // ---- Shared content cursors ----
     fun getVerseRef(context: Context): String = prefs(context).getString(KEY_VERSE_REF, "") ?: ""
     fun setVerseRef(context: Context, ref: String) = prefs(context).edit { putString(KEY_VERSE_REF, ref) }
 
@@ -53,6 +57,16 @@ object WirdWidgetPrefs {
         }
     }
 
+    // Track last widget-recorded reading timestamp per dua so Undo ("تراجع") works accurately
+    fun getLastWidgetDuaReadingAt(context: Context, duaId: String): String =
+        prefs(context).getString("$KEY_DUA_LAST_READING_MAP$duaId", "") ?: ""
+
+    fun setLastWidgetDuaReadingAt(context: Context, duaId: String, readAtIso: String) =
+        prefs(context).edit { putString("$KEY_DUA_LAST_READING_MAP$duaId", readAtIso) }
+
+    fun clearLastWidgetDuaReadingAt(context: Context, duaId: String) =
+        prefs(context).edit { remove("$KEY_DUA_LAST_READING_MAP$duaId") }
+
     fun getDhikrId(context: Context): String = prefs(context).getString(KEY_DHIKR_ID, "") ?: ""
     fun setDhikrId(context: Context, id: String) = prefs(context).edit {
         putString(KEY_DHIKR_ID, id)
@@ -62,59 +76,117 @@ object WirdWidgetPrefs {
     fun getUnifiedMode(context: Context): String = prefs(context).getString(KEY_UNIFIED_MODE, "verse") ?: "verse"
     fun setUnifiedMode(context: Context, mode: String) = prefs(context).edit { putString(KEY_UNIFIED_MODE, mode) }
 
-    fun isResetArmed(context: Context, nowMillis: Long = System.currentTimeMillis()): Boolean {
-        return prefs(context).getLong(KEY_RESET_ARMED_UNTIL, 0L) > nowMillis
-    }
+    fun isResetArmed(context: Context, nowMillis: Long = System.currentTimeMillis()): Boolean =
+        prefs(context).getLong(KEY_RESET_ARMED_UNTIL, 0L) > nowMillis
 
-    fun armReset(context: Context, durationMs: Long = 4500L) {
+    fun armReset(context: Context, durationMs: Long = 4500L) =
         prefs(context).edit { putLong(KEY_RESET_ARMED_UNTIL, System.currentTimeMillis() + durationMs) }
-    }
 
-    fun clearResetArm(context: Context) {
+    fun clearResetArm(context: Context) =
         prefs(context).edit { putLong(KEY_RESET_ARMED_UNTIL, 0L) }
+
+    // ---- Per-widget visual & behavior settings ----
+    fun getOpacityPercent(context: Context, type: String = TYPE_VERSE): Int =
+        prefs(context).getInt(k(type, "opacity"), prefs(context).getInt("opacity_percent", DEFAULT_OPACITY)).coerceIn(0, 100)
+
+    fun setOpacityPercent(context: Context, value: Int, type: String? = null) {
+        val clamped = value.coerceIn(0, 100)
+        prefs(context).edit {
+            if (type != null) putInt(k(type, "opacity"), clamped)
+            else {
+                putInt("opacity_percent", clamped)
+                listOf(TYPE_VERSE, TYPE_DUA, TYPE_DHIKR, TYPE_UNIFIED).forEach {
+                    putInt(k(it, "opacity"), clamped)
+                }
+            }
+        }
     }
 
-    // ---- Customization getters/setters ----
-    fun getOpacityPercent(context: Context): Int =
-        prefs(context).getInt(KEY_OPACITY_PERCENT, 88).coerceIn(0, 100)
+    fun getThemeMode(context: Context, type: String = TYPE_VERSE): String =
+        prefs(context).getString(k(type, "theme"), prefs(context).getString("theme_mode", "auto")) ?: "auto"
 
-    fun setOpacityPercent(context: Context, value: Int) {
-        prefs(context).edit { putInt(KEY_OPACITY_PERCENT, value.coerceIn(0, 100)) }
-    }
-
-    fun getThemeMode(context: Context): String =
-        prefs(context).getString(KEY_THEME_MODE, "auto") ?: "auto"
-
-    fun setThemeMode(context: Context, mode: String) {
+    fun setThemeMode(context: Context, mode: String, type: String? = null) {
         val safe = if (mode in setOf("auto", "dark", "light")) mode else "auto"
-        prefs(context).edit { putString(KEY_THEME_MODE, safe) }
+        prefs(context).edit {
+            if (type != null) putString(k(type, "theme"), safe)
+            else {
+                putString("theme_mode", safe)
+                listOf(TYPE_VERSE, TYPE_DUA, TYPE_DHIKR, TYPE_UNIFIED).forEach {
+                    putString(k(it, "theme"), safe)
+                }
+            }
+        }
     }
 
-    fun getTextScale(context: Context): String =
-        prefs(context).getString(KEY_TEXT_SCALE, "normal") ?: "normal"
+    fun getTextScale(context: Context, type: String = TYPE_VERSE): String =
+        prefs(context).getString(k(type, "scale"), prefs(context).getString("text_scale", "normal")) ?: "normal"
 
-    fun setTextScale(context: Context, scale: String) {
+    fun setTextScale(context: Context, scale: String, type: String? = null) {
         val safe = if (scale in setOf("small", "normal", "large")) scale else "normal"
-        prefs(context).edit { putString(KEY_TEXT_SCALE, safe) }
+        prefs(context).edit {
+            if (type != null) putString(k(type, "scale"), safe)
+            else {
+                putString("text_scale", safe)
+                listOf(TYPE_VERSE, TYPE_DUA, TYPE_DHIKR, TYPE_UNIFIED).forEach {
+                    putString(k(it, "scale"), safe)
+                }
+            }
+        }
     }
 
-    fun getTextScaleFactor(context: Context): Float = when (getTextScale(context)) {
+    fun getTextScaleFactor(context: Context, type: String = TYPE_VERSE): Float = when (getTextScale(context, type)) {
         "small" -> 0.88f
         "large" -> 1.14f
         else -> 1.0f
     }
 
-    fun isShowBorder(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_BORDER, true)
-    fun setShowBorder(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_BORDER, show) }
+    fun isShowBorder(context: Context, type: String = TYPE_VERSE): Boolean =
+        prefs(context).getBoolean(k(type, "border"), prefs(context).getBoolean("show_border", true))
 
-    fun isShowVerseBadge(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_VERSE_BADGE, true)
-    fun setShowVerseBadge(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_VERSE_BADGE, show) }
+    fun setShowBorder(context: Context, show: Boolean, type: String? = null) {
+        prefs(context).edit {
+            if (type != null) putBoolean(k(type, "border"), show)
+            else {
+                putBoolean("show_border", show)
+                listOf(TYPE_VERSE, TYPE_DUA, TYPE_DHIKR, TYPE_UNIFIED).forEach {
+                    putBoolean(k(it, "border"), show)
+                }
+            }
+        }
+    }
 
-    fun isShowShareButton(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_SHARE_BUTTON, true)
-    fun setShowShareButton(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_SHARE_BUTTON, show) }
+    fun isShowSurahRef(context: Context, type: String = TYPE_VERSE): Boolean =
+        prefs(context).getBoolean(k(type, "show_ref"), true)
 
-    fun isShowResetButton(context: Context): Boolean = prefs(context).getBoolean(KEY_SHOW_RESET_BUTTON, true)
-    fun setShowResetButton(context: Context, show: Boolean) = prefs(context).edit { putBoolean(KEY_SHOW_RESET_BUTTON, show) }
+    fun setShowSurahRef(context: Context, show: Boolean, type: String = TYPE_VERSE) =
+        prefs(context).edit { putBoolean(k(type, "show_ref"), show) }
+
+    fun getVerseMaxChars(context: Context): Int =
+        prefs(context).getInt(k(TYPE_VERSE, "max_chars"), DEFAULT_VERSE_MAX_CHARS).coerceIn(60, 220)
+
+    fun setVerseMaxChars(context: Context, maxChars: Int) {
+        prefs(context).edit {
+            putInt(k(TYPE_VERSE, "max_chars"), maxChars.coerceIn(60, 220))
+            putString(KEY_VERSE_REF, "")
+            putInt(KEY_VERSE_INDEX, 0)
+        }
+    }
+
+    fun getDhikrAura(context: Context, type: String = TYPE_DHIKR): String =
+        prefs(context).getString(k(type, "aura"), "emerald") ?: "emerald" // "emerald", "gold", "teal"
+
+    fun setDhikrAura(context: Context, aura: String, type: String = TYPE_DHIKR) {
+        val safe = if (aura in setOf("emerald", "gold", "teal")) aura else "emerald"
+        prefs(context).edit { putString(k(type, "aura"), safe) }
+    }
+
+    // Legacy compatibility helpers used by existing SettingsScreen toggles
+    fun isShowVerseBadge(context: Context): Boolean = isShowSurahRef(context, TYPE_VERSE)
+    fun setShowVerseBadge(context: Context, show: Boolean) = setShowSurahRef(context, show, TYPE_VERSE)
+    fun isShowShareButton(context: Context): Boolean = prefs(context).getBoolean("show_share_button", false)
+    fun setShowShareButton(context: Context, show: Boolean) = prefs(context).edit { putBoolean("show_share_button", show) }
+    fun isShowResetButton(context: Context): Boolean = prefs(context).getBoolean("show_reset_button", false)
+    fun setShowResetButton(context: Context, show: Boolean) = prefs(context).edit { putBoolean("show_reset_button", show) }
 
     fun getRevision(context: Context): Long = prefs(context).getLong(KEY_REVISION, 0L)
 

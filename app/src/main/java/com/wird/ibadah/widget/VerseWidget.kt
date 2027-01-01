@@ -14,15 +14,14 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -35,7 +34,6 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -45,6 +43,12 @@ import com.wird.ibadah.R
 import com.wird.ibadah.domain.ArabicFormatting
 import kotlin.math.roundToInt
 
+/**
+ * Minimalist iOS 27 Liquid Glass Verse Widget.
+ * - Displays ONLY concise verses (no overflow/clipping).
+ * - Zero action buttons: only the subtle three-dots (⋯) settings trigger.
+ * - Tapping the verse itself switches immediately to another short verse.
+ */
 class VerseGlanceWidget : GlanceAppWidget() {
 
     override val stateDefinition = PreferencesGlanceStateDefinition
@@ -58,25 +62,23 @@ class VerseGlanceWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val openConfig = WirdWidgetUpdater.openWidgetConfigAction(context, WirdWidgetPrefs.TYPE_VERSE)
         provideContent {
-            // CRITICAL: read snapshot & preferences inside provideContent keyed on revision
-            // so Glance recomposes immediately during active sessions on every button tap.
             val revision = currentState<Preferences>()[WirdWidgetKeys.REVISION] ?: 0L
             val renderData = remember(revision) {
                 val snap = WirdWidgetDataLoader.currentVerseSnapshot(context)
-                val palette = WidgetPalette.colorsFor(context)
-                val scale = WirdWidgetPrefs.getTextScaleFactor(context)
-                val showBorder = WirdWidgetPrefs.isShowBorder(context)
-                val showBadge = WirdWidgetPrefs.isShowVerseBadge(context)
-                val showShare = WirdWidgetPrefs.isShowShareButton(context)
+                val palette = WidgetPalette.colorsFor(context, WirdWidgetPrefs.TYPE_VERSE)
+                val scale = WirdWidgetPrefs.getTextScaleFactor(context, WirdWidgetPrefs.TYPE_VERSE)
+                val showBorder = WirdWidgetPrefs.isShowBorder(context, WirdWidgetPrefs.TYPE_VERSE)
+                val showRef = WirdWidgetPrefs.isShowSurahRef(context, WirdWidgetPrefs.TYPE_VERSE)
                 val cardBg = WidgetPalette.renderGlassCardBitmap(
                     isDark = palette.isDark,
                     opacityPercent = palette.opacityPercent,
                     showBorder = showBorder
                 )
-                VerseRenderData(snap, palette, scale, showBadge, showShare, cardBg)
+                VerseRenderData(snap, palette, scale, showRef, cardBg)
             }
-            VerseWidgetContent(data = renderData)
+            VerseWidgetContent(data = renderData, openConfigAction = openConfig)
         }
     }
 }
@@ -85,29 +87,30 @@ private data class VerseRenderData(
     val snap: VerseWidgetSnapshot,
     val palette: WidgetColors,
     val textScale: Float,
-    val showBadge: Boolean,
-    val showShare: Boolean,
+    val showRef: Boolean,
     val cardBg: Bitmap
 )
 
 @Composable
-private fun VerseWidgetContent(data: VerseRenderData) {
+private fun VerseWidgetContent(
+    data: VerseRenderData,
+    openConfigAction: Action
+) {
     val size = LocalSize.current
     val isTall = size.height >= 165.dp
     val maxLines = when {
-        size.height >= 210.dp -> 6
+        size.height >= 200.dp -> 5
         isTall -> 4
         else -> 3
     }
-    val verseSp = ((if (isTall) 16f else 14f) * data.textScale).roundToInt().coerceIn(11, 22).sp
-    val surahMeta = "سورة ${data.snap.verse.surah} • آية ${ArabicFormatting.number(data.snap.verse.ayah)}"
-    val categoryLabel = data.snap.verse.category.ifBlank { "آية مختارة" }
+    val verseSp = ((if (isTall) 16.5f else 14.5f) * data.textScale).roundToInt().coerceIn(11, 22).sp
+    val surahMeta = "سورة ${data.snap.verse.surah} • ${ArabicFormatting.number(data.snap.verse.ayah)}"
     val palette = data.palette
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
+            .cornerRadius(28.dp)
     ) {
         Image(
             provider = ImageProvider(data.cardBg),
@@ -118,52 +121,37 @@ private fun VerseWidgetContent(data: VerseRenderData) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally
         ) {
-            // Top bar (non-clickable — never launches the app)
+            // Minimalist top bar with ONLY the three-dots (⋯) per-widget settings button
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
-                if (data.showBadge) {
-                    Box(
-                        modifier = GlanceModifier
-                            .background(palette.goldPillBg)
-                            .cornerRadius(12.dp)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = categoryLabel,
-                            style = TextStyle(
-                                color = palette.gold,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            maxLines = 1
-                        )
-                    }
-                }
                 Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = "آية للقلب",
-                    style = TextStyle(
-                        color = palette.muted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
+                Box(
+                    modifier = GlanceModifier
+                        .size(30.dp)
+                        .cornerRadius(15.dp)
+                        .clickable(openConfigAction),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_more),
+                        contentDescription = "إعدادات ويدجت الآية",
+                        colorFilter = ColorFilter.tint(palette.moreTint),
+                        modifier = GlanceModifier.size(18.dp)
                     )
-                )
+                }
             }
 
-            Spacer(modifier = GlanceModifier.height(8.dp))
-
-            // Centered Quranic verse (strictly display-only — never launches the app)
+            // Pure short verse — tap anywhere on the verse to change it immediately
             Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .defaultWeight(),
+                    .defaultWeight()
+                    .clickable(actionRunCallback<NextVerseAction>()),
                 verticalAlignment = Alignment.Vertical.CenterVertically,
                 horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
@@ -177,83 +165,22 @@ private fun VerseWidgetContent(data: VerseRenderData) {
                     ),
                     maxLines = maxLines
                 )
-            }
-
-            Spacer(modifier = GlanceModifier.height(8.dp))
-
-            // Cleanly aligned bottom bar: surah info + organized action buttons
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                Text(
-                    text = surahMeta,
-                    style = TextStyle(
-                        color = palette.accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.defaultWeight()
-                )
-
-                if (data.showShare) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(38.dp)
-                            .background(palette.pillBg)
-                            .cornerRadius(13.dp)
-                            .clickable(actionStartActivity(WirdWidgetUpdater.buildShareVerseIntent(data.snap.verse))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_share),
-                            contentDescription = "مشاركة الآية",
-                            colorFilter = ColorFilter.tint(palette.ink),
-                            modifier = GlanceModifier.size(17.dp)
-                        )
-                    }
-                    Spacer(modifier = GlanceModifier.width(7.dp))
-                }
-
-                Box(
-                    modifier = GlanceModifier
-                        .size(38.dp)
-                        .background(palette.pillBg)
-                        .cornerRadius(13.dp)
-                        .clickable(actionRunCallback<ToggleVerseFavoriteAction>()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(
-                            if (data.snap.isFavorite) R.drawable.ic_widget_heart_filled else R.drawable.ic_widget_heart
+                if (data.showRef) {
+                    Spacer(modifier = GlanceModifier.height(6.dp))
+                    Text(
+                        text = surahMeta,
+                        style = TextStyle(
+                            color = palette.accent,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
                         ),
-                        contentDescription = if (data.snap.isFavorite) "إزالة من المفضلة" else "حفظ للمفضلة",
-                        colorFilter = ColorFilter.tint(
-                            if (data.snap.isFavorite) palette.favorite else palette.ink
-                        ),
-                        modifier = GlanceModifier.size(17.dp)
-                    )
-                }
-
-                Spacer(modifier = GlanceModifier.width(7.dp))
-
-                Box(
-                    modifier = GlanceModifier
-                        .size(38.dp)
-                        .background(palette.accentPillBg)
-                        .cornerRadius(13.dp)
-                        .clickable(actionRunCallback<NextVerseAction>()),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_refresh),
-                        contentDescription = "آية جديدة",
-                        colorFilter = ColorFilter.tint(palette.onAccent),
-                        modifier = GlanceModifier.size(17.dp)
+                        maxLines = 1
                     )
                 }
             }
+
+            Spacer(modifier = GlanceModifier.height(6.dp))
         }
     }
 }

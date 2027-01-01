@@ -161,6 +161,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     appState = current.appState.copy(
                         dhikrCounters = fresh.dhikrCounters,
                         dhikrDailyTotals = fresh.dhikrDailyTotals,
+                        dhikrArchivedTotal = fresh.dhikrArchivedTotal,
                         duaItems = fresh.duaItems,
                         duaReadings = fresh.duaReadings,
                         quranFavorites = fresh.quranFavorites

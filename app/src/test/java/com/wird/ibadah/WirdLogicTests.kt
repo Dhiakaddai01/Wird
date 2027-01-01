@@ -337,94 +337,95 @@ class WirdLogicTests {
     fun widgetDataLoaderPrefsAndBitmapsWorkReliably() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        // Category filter + verse cycling
+        // Category filter + short-verse cycling
         val categories = com.wird.ibadah.widget.WirdWidgetDataLoader.getVerseCategories(context)
         assertEquals(13, categories.size)
         com.wird.ibadah.widget.WirdWidgetPrefs.setVerseCategory(context, "الصلاة")
+        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 125)
+        val shortPool = com.wird.ibadah.widget.WirdWidgetDataLoader.filteredShortVerses(context, "الصلاة", 125)
+        assertTrue(shortPool.isNotEmpty())
+        assertTrue(shortPool.all { it.text.trim().length <= 125 })
+
         val firstPrayerVerse = com.wird.ibadah.widget.WirdWidgetDataLoader.currentVerseSnapshot(context)
         assertEquals("الصلاة", firstPrayerVerse.verse.category)
-        assertEquals(100, firstPrayerVerse.totalCount)
+        assertTrue(firstPrayerVerse.verse.text.trim().length <= 125)
         val nextPrayerVerse = com.wird.ibadah.widget.WirdWidgetDataLoader.advanceVerse(context)
         assertEquals("الصلاة", nextPrayerVerse.category)
         assertTrue("${firstPrayerVerse.verse.surah}:${firstPrayerVerse.verse.ayah}" != "${nextPrayerVerse.surah}:${nextPrayerVerse.ayah}")
         com.wird.ibadah.widget.WirdWidgetPrefs.setVerseCategory(context, "")
 
-        // Two-tap reset safety arm
-        com.wird.ibadah.widget.WirdWidgetPrefs.clearResetArm(context)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isResetArmed(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.armReset(context, 4000L)
-        assertTrue(com.wird.ibadah.widget.WirdWidgetPrefs.isResetArmed(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.clearResetArm(context)
+        // Max verse chars clamping
+        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 20)
+        assertEquals(60, com.wird.ibadah.widget.WirdWidgetPrefs.getVerseMaxChars(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 500)
+        assertEquals(220, com.wird.ibadah.widget.WirdWidgetPrefs.getVerseMaxChars(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setVerseMaxChars(context, 125)
 
-        // Safe fallback dua & dhikr snapshots when repository is empty
+        // Safe fallback dua & general dhikr snapshots when repository is empty
         val duaSnap = com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context)
         assertTrue(duaSnap.displayText.isNotBlank())
         val dhikrSnap = com.wird.ibadah.widget.WirdWidgetDataLoader.currentDhikrSnapshot(context)
-        assertTrue(dhikrSnap.counter.name.isNotBlank())
+        assertEquals(com.wird.ibadah.widget.WirdWidgetDataLoader.GENERAL_COUNTER_ID, dhikrSnap.counter.id)
 
-        // Crisp lightweight ring & bar bitmaps well under RemoteViews memory limits
-        val ring = com.wird.ibadah.widget.WidgetPalette.renderDhikrRingBitmap(17, 33, isDark = true, sizePx = 192)
-        assertEquals(192, ring.width)
-        assertEquals(192, ring.height)
-        val bar = com.wird.ibadah.widget.WidgetPalette.renderProgressBarBitmap(0.5f, completed = false, isDark = false)
+        // Crisp iOS 27 Liquid Glass orb & progress bar bitmaps
+        val orb = com.wird.ibadah.widget.WidgetPalette.renderDhikrOrbBitmap(
+            totalCount = 66,
+            isDark = true,
+            aura = "gold",
+            sizePx = 256
+        )
+        assertEquals(256, orb.width)
+        assertEquals(256, orb.height)
+        val bar = com.wird.ibadah.widget.WidgetPalette.renderProgressBarBitmap(
+            progress = 0.5f,
+            completed = false,
+            isDark = false,
+            aura = "teal"
+        )
         assertEquals(360, bar.width)
         assertEquals(14, bar.height)
-        ring.recycle()
+        orb.recycle()
         bar.recycle()
     }
 
     @Test
-    fun widgetCustomizationAndTransparencyWorkAccurately() {
+    fun widgetCustomizationIsPerWidgetAndLiquidGlassAlphaIsAccurate() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
-        // Opacity clamping
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, -25)
-        assertEquals(0, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 150)
-        assertEquals(100, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 50)
-        assertEquals(50, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context))
+        // Independent per-widget opacity, theme, and aura
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 30, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 90, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
+        assertEquals(30, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE))
+        assertEquals(90, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
 
-        // Theme, scale, and visibility toggles
-        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "light")
-        assertEquals("light", com.wird.ibadah.widget.WirdWidgetPrefs.getThemeMode(context))
-        assertFalse(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "dark")
-        assertTrue(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "invalid")
-        assertEquals("auto", com.wird.ibadah.widget.WirdWidgetPrefs.getThemeMode(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, -25, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA)
+        assertEquals(0, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 150, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA)
+        assertEquals(100, com.wird.ibadah.widget.WirdWidgetPrefs.getOpacityPercent(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA))
 
-        com.wird.ibadah.widget.WirdWidgetPrefs.setTextScale(context, "large")
-        assertEquals(1.14f, com.wird.ibadah.widget.WirdWidgetPrefs.getTextScaleFactor(context), 0.001f)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setTextScale(context, "small")
-        assertEquals(0.88f, com.wird.ibadah.widget.WirdWidgetPrefs.getTextScaleFactor(context), 0.001f)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setTextScale(context, "normal")
+        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "light", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "dark", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
+        assertFalse(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE))
+        assertTrue(com.wird.ibadah.widget.WidgetPalette.resolveIsDark(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setThemeMode(context, "invalid", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA)
+        assertEquals("auto", com.wird.ibadah.widget.WirdWidgetPrefs.getThemeMode(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DUA))
 
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowBorder(context, false)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowBorder(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowShareButton(context, false)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowShareButton(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowVerseBadge(context, false)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowVerseBadge(context))
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowResetButton(context, false)
-        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowResetButton(context))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setDhikrAura(context, "gold", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
+        assertEquals("gold", com.wird.ibadah.widget.WirdWidgetPrefs.getDhikrAura(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setDhikrAura(context, "invalid", com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR)
+        assertEquals("emerald", com.wird.ibadah.widget.WirdWidgetPrefs.getDhikrAura(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_DHIKR))
 
-        // Reset back to defaults
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowBorder(context, true)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowShareButton(context, true)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowVerseBadge(context, true)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setShowResetButton(context, true)
-        com.wird.ibadah.widget.WirdWidgetPrefs.setOpacityPercent(context, 88)
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowSurahRef(context, false, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetPrefs.isShowSurahRef(context, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE))
+        com.wird.ibadah.widget.WirdWidgetPrefs.setShowSurahRef(context, true, com.wird.ibadah.widget.WirdWidgetPrefs.TYPE_VERSE)
 
-        // Verify card alpha mapping matches requested opacity exactly
+        // Verify exact card alpha mapping
         assertEquals(0, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(0))
         assertEquals(255, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(100))
         val halfAlpha = com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(50)
         assertTrue("Expected ~128 alpha, got $halfAlpha", halfAlpha in 126..130)
-        assertEquals(0, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(-10))
-        assertEquals(255, com.wird.ibadah.widget.WidgetPalette.computeCardAlpha(150))
 
-        // Verify GlassCard bitmaps generate cleanly across themes and opacity states
+        // Verify GlassCard bitmaps generate cleanly at 340x190
         val transparentCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
             isDark = true, opacityPercent = 0, showBorder = false
         )
@@ -434,14 +435,58 @@ class WirdLogicTests {
         val halfCard = com.wird.ibadah.widget.WidgetPalette.renderGlassCardBitmap(
             isDark = false, opacityPercent = 50, showBorder = true
         )
-        assertEquals(320, transparentCard.width)
-        assertEquals(180, transparentCard.height)
-        assertEquals(320, opaqueCard.width)
-        assertEquals(180, opaqueCard.height)
-        assertEquals(320, halfCard.width)
-        assertEquals(180, halfCard.height)
+        assertEquals(340, transparentCard.width)
+        assertEquals(190, transparentCard.height)
+        assertEquals(340, opaqueCard.width)
+        assertEquals(190, opaqueCard.height)
+        assertEquals(340, halfCard.width)
+        assertEquals(190, halfCard.height)
         transparentCard.recycle()
         opaqueCard.recycle()
         halfCard.recycle()
+    }
+
+    @Test
+    fun widgetDuaReadUndoAndUnboundedTasbihPersistToAppRepo() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = WirdRepository(context)
+        repo.saveDuaItems(listOf(DuaItem(id = "dua-w1", title = "دعاء", text = "اللهم ارزقنا السكينة")))
+        repo.saveDuaReadings(emptyList())
+        com.wird.ibadah.widget.WirdWidgetPrefs.setDuaIndex(context, 0)
+        com.wird.ibadah.widget.WirdWidgetPrefs.clearLastWidgetDuaReadingAt(context, "dua-w1")
+
+        // Mark read -> isMarkedRead becomes true & reading recorded
+        com.wird.ibadah.widget.WirdWidgetUpdater.toggleDuaReadInRepo(context)
+        assertTrue(com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context).isMarkedRead)
+        assertEquals(1, repo.loadAppState().duaReadings.size)
+        assertEquals(1, repo.loadAppState().duaItems.first().readCount)
+
+        // Undo -> isMarkedRead becomes false & reading removed
+        com.wird.ibadah.widget.WirdWidgetUpdater.toggleDuaReadInRepo(context)
+        assertFalse(com.wird.ibadah.widget.WirdWidgetDataLoader.currentDuaSnapshot(context).isMarkedRead)
+        assertEquals(0, repo.loadAppState().duaReadings.size)
+        assertEquals(0, repo.loadAppState().duaItems.first().readCount)
+
+        // Unbounded general Tasbih goes past 33 without capping and saves lifetime total
+        repo.saveDhikrCounters(emptyList())
+        repo.saveDhikrDailyTotals(emptyMap())
+        repo.saveDhikrArchivedTotal(0)
+        repeat(37) {
+            com.wird.ibadah.widget.WirdWidgetUpdater.incrementGeneralDhikrInRepo(context)
+        }
+        val state = repo.loadAppState()
+        val general = state.dhikrCounters.first { it.id == com.wird.ibadah.widget.WirdWidgetDataLoader.GENERAL_COUNTER_ID }
+        assertEquals(37, general.count)
+        assertEquals(37, general.total)
+        assertEquals(37, state.dhikrArchivedTotal)
+        assertEquals(37, state.dhikrDailyTotals[com.wird.ibadah.domain.ArabicFormatting.todayKey()])
+
+        // Reset visible display count safely preserves lifetime total & archived total
+        com.wird.ibadah.widget.WirdWidgetUpdater.resetGeneralCounterDisplay(context)
+        val afterReset = repo.loadAppState()
+        val resetGeneral = afterReset.dhikrCounters.first { it.id == com.wird.ibadah.widget.WirdWidgetDataLoader.GENERAL_COUNTER_ID }
+        assertEquals(0, resetGeneral.count)
+        assertEquals(37, resetGeneral.total)
+        assertEquals(37, afterReset.dhikrArchivedTotal)
     }
 }

@@ -6,11 +6,11 @@
     <string name="notif_channel_reminders_name">تذكيرات وِرد</string>
     <string name="notif_channel_reminders_desc">إشعارات الأذكار والأدعية اليومية</string>
     <string name="widget_verse_label">آية للقلب</string>
-    <string name="widget_verse_desc">يعرض آية منتقاة من مكتبة وِرد مع تبديل وحفظ للمفضلة ومشاركة فورية</string>
+    <string name="widget_verse_desc">آيات قصيرة صافية بتصميم زجاجي — انقر على الآية لتتغير فوراً</string>
     <string name="widget_dua_label">دعاء اللحظة</string>
-    <string name="widget_dua_desc">يعرض أدعيتك اليومية والمهمة مع تسجيل القراءة مباشرة من الشاشة الرئيسية</string>
-    <string name="widget_dhikr_label">المسبحة السريعة</string>
-    <string name="widget_dhikr_desc">مسبحة تفاعلية بحلقة تقدم دائرية للتسبيح وتبديل الأذكار مباشرة</string>
+    <string name="widget_dua_desc">دعاء صافٍ مع زر قراءة أو تراجع وإعدادات مستقلة لكل ويدجت</string>
+    <string name="widget_dhikr_label">المسبحة العامة</string>
+    <string name="widget_dhikr_desc">كرة زجاجية مضيئة لمسبحة مفتوحة بدون حدود تُحفظ مباشرة داخل التطبيق</string>
     <string name="widget_unified_label">وِردي الآن</string>
-    <string name="widget_unified_desc">ويدجت شامل يجمع آية أو دعاء مع شريط تسبيح تفاعلي في بطاقة واحدة</string>
+    <string name="widget_unified_desc">ويدجت زجاجي شامل يجمع آية قصيرة أو دعاء مع مسبحة عامة مفتوحة</string>
 </resources>

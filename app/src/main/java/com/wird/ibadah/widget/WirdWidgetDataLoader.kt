@@ -8,22 +8,20 @@ import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
 import com.wird.ibadah.model.QuranVerse
 import com.wird.ibadah.model.ThematicVerseGroup
-import java.time.LocalTime
 
 data class VerseWidgetSnapshot(
     val verse: QuranVerse,
     val isFavorite: Boolean,
     val selectedCategory: String,
-    val totalCount: Int
+    val totalCount: Int,
+    val maxChars: Int
 )
 
 data class DuaWidgetSnapshot(
     val dua: DuaItem?,
     val displayTitle: String,
     val displayText: String,
-    val badgeLabel: String,
-    val todayReads: Int,
-    val isImportant: Boolean,
+    val isMarkedRead: Boolean,
     val importantOnly: Boolean,
     val hasCustomDuas: Boolean
 )
@@ -31,8 +29,7 @@ data class DuaWidgetSnapshot(
 data class DhikrWidgetSnapshot(
     val counter: DhikrCounter,
     val todayTotal: Int,
-    val counterCount: Int,
-    val resetArmed: Boolean
+    val lifetimeTotal: Int
 )
 
 data class UnifiedWidgetSnapshot(
@@ -43,6 +40,9 @@ data class UnifiedWidgetSnapshot(
 )
 
 object WirdWidgetDataLoader {
+    const val GENERAL_COUNTER_ID = "counter-general-widget"
+    const val GENERAL_COUNTER_NAME = "المسبحة العامة"
+
     @Volatile
     private var cachedGroups: List<ThematicVerseGroup>? = null
 
@@ -55,9 +55,9 @@ object WirdWidgetDataLoader {
         important = true
     )
 
-    private val defaultFallbackCounter = DhikrCounter(
-        id = "__starter_dhikr__",
-        name = "سبحان الله وبحمده",
+    private val defaultGeneralCounter = DhikrCounter(
+        id = GENERAL_COUNTER_ID,
+        name = GENERAL_COUNTER_NAME,
         goal = 33,
         count = 0,
         total = 0
@@ -82,11 +82,32 @@ object WirdWidgetDataLoader {
         return finalGroups.flatMap { g -> g.verses.map { v -> v.copy(category = g.category) } }
     }
 
+    /**
+     * Returns only concise verses under [maxChars] so the minimalist Verse widget never clips or overflows.
+     * Falls back to the shortest available verses in the selected category if none fall strictly under [maxChars].
+     */
+    fun filteredShortVerses(
+        context: Context,
+        category: String,
+        maxChars: Int = WirdWidgetPrefs.getVerseMaxChars(context)
+    ): List<QuranVerse> {
+        val pool = filteredVerses(context, category)
+        if (pool.isEmpty()) return emptyList()
+        val safeMax = maxChars.coerceIn(60, 220)
+        val shortOnes = pool.filter { it.text.trim().length <= safeMax }
+        return if (shortOnes.isNotEmpty()) {
+            shortOnes
+        } else {
+            pool.sortedBy { it.text.trim().length }.take(20)
+        }
+    }
+
     fun currentVerseSnapshot(context: Context): VerseWidgetSnapshot {
         val repo = WirdRepository(context.applicationContext)
         val state = repo.loadAppState()
         val selectedCategory = WirdWidgetPrefs.getVerseCategory(context)
-        val pool = filteredVerses(context, selectedCategory)
+        val maxChars = WirdWidgetPrefs.getVerseMaxChars(context)
+        val pool = filteredShortVerses(context, selectedCategory, maxChars)
         val savedRef = WirdWidgetPrefs.getVerseRef(context)
 
         val chosen = if (savedRef.isNotBlank()) {
@@ -108,19 +129,20 @@ object WirdWidgetDataLoader {
             verse = verse,
             isFavorite = isFav,
             selectedCategory = selectedCategory,
-            totalCount = pool.size
+            totalCount = pool.size,
+            maxChars = maxChars
         )
     }
 
     fun advanceVerse(context: Context): QuranVerse {
         val selectedCategory = WirdWidgetPrefs.getVerseCategory(context)
-        val pool = filteredVerses(context, selectedCategory)
+        val maxChars = WirdWidgetPrefs.getVerseMaxChars(context)
+        val pool = filteredShortVerses(context, selectedCategory, maxChars)
         if (pool.isEmpty()) return ThematicVerses.pickVerse(ThematicVerses.embeddedGroups)
 
         val currentRef = WirdWidgetPrefs.getVerseRef(context)
         val currentIdx = pool.indexOfFirst { "${it.surah}:${it.ayah}" == currentRef }
         val nextIdx = if (currentIdx >= 0) {
-            // Jump smoothly to a varied verse so each tap feels inspiring and fresh
             (currentIdx + 1) % pool.size
         } else {
             (WirdWidgetPrefs.getVerseIndex(context) + 1) % pool.size
@@ -131,28 +153,15 @@ object WirdWidgetDataLoader {
         return nextVerse
     }
 
-    fun currentTimeBadge(): String {
-        val hour = LocalTime.now().hour
-        return when (hour) {
-            in 4..11 -> "وِرد الصباح"
-            in 12..15 -> "دعاء اليوم"
-            in 16..20 -> "وِرد المساء"
-            else -> "سَكينة الليل"
-        }
-    }
-
     fun currentDuaSnapshot(context: Context): DuaWidgetSnapshot {
         val repo = WirdRepository(context.applicationContext)
         val state = repo.loadAppState()
         val importantOnly = WirdWidgetPrefs.isDuaImportantOnly(context)
-        val today = ArabicFormatting.todayKey()
-        val todayReads = state.duaReadings.count { it.day == today }
 
         val favoriteIds = state.duaFavorites.toSet()
         val rawDuas = state.duaItems
         val pool = if (importantOnly) {
-            val filtered = rawDuas.filter { it.important || it.id in favoriteIds }
-            filtered.ifEmpty { rawDuas }
+            rawDuas.filter { it.important || it.id in favoriteIds }.ifEmpty { rawDuas }
         } else rawDuas
 
         if (pool.isEmpty()) {
@@ -160,9 +169,7 @@ object WirdWidgetDataLoader {
                 dua = null,
                 displayTitle = defaultFallbackDua.title,
                 displayText = defaultFallbackDua.text,
-                badgeLabel = currentTimeBadge(),
-                todayReads = todayReads,
-                isImportant = false,
+                isMarkedRead = false,
                 importantOnly = importantOnly,
                 hasCustomDuas = false
             )
@@ -170,16 +177,15 @@ object WirdWidgetDataLoader {
 
         val idx = (WirdWidgetPrefs.getDuaIndex(context).coerceAtLeast(0)) % pool.size
         val active = pool[idx]
-        val isImp = active.important || active.id in favoriteIds
-        val badge = if (isImp) "دعاء مهم" else active.category.ifBlank { currentTimeBadge() }
+        val lastWidgetReadAt = WirdWidgetPrefs.getLastWidgetDuaReadingAt(context, active.id)
+        val isMarkedRead = lastWidgetReadAt.isNotBlank() &&
+            state.duaReadings.any { it.duaId == active.id && it.readAt == lastWidgetReadAt }
 
         return DuaWidgetSnapshot(
             dua = active,
             displayTitle = active.title.ifBlank { "دعاء" },
             displayText = active.text,
-            badgeLabel = badge,
-            todayReads = todayReads,
-            isImportant = isImp,
+            isMarkedRead = isMarkedRead,
             importantOnly = importantOnly,
             hasCustomDuas = true
         )
@@ -202,17 +208,14 @@ object WirdWidgetDataLoader {
         val repo = WirdRepository(context.applicationContext)
         val state = repo.loadAppState()
         val today = ArabicFormatting.todayKey()
-        val savedId = WirdWidgetPrefs.getDhikrId(context)
-        val active = state.dhikrCounters.firstOrNull { it.id == savedId }
-            ?: state.dhikrCounters.firstOrNull()
-            ?: defaultFallbackCounter
-
+        val general = state.dhikrCounters.firstOrNull { it.id == GENERAL_COUNTER_ID }
+            ?: defaultGeneralCounter
         val todayTotal = state.dhikrDailyTotals[today] ?: 0
+        val lifetimeTotal = maxOf(state.dhikrArchivedTotal, state.dhikrCounters.sumOf { it.total })
         return DhikrWidgetSnapshot(
-            counter = active,
+            counter = general,
             todayTotal = todayTotal,
-            counterCount = state.dhikrCounters.size,
-            resetArmed = WirdWidgetPrefs.isResetArmed(context)
+            lifetimeTotal = lifetimeTotal
         )
     }
 

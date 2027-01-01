@@ -14,6 +14,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -34,36 +35,41 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.wird.ibadah.R
-import com.wird.ibadah.domain.ArabicFormatting
 import kotlin.math.roundToInt
 
+/**
+ * Minimalist iOS 27 Liquid Glass Dua Widget.
+ * - Zero default icons, badges, titles, read counts, or clutter.
+ * - Shows ONLY the dua text + one clean toggle pill ("تمت القراءة" / "تراجع") + three-dots (⋯).
+ * - Tapping the dua text advances smoothly to the next dua.
+ */
 class DuaGlanceWidget : GlanceAppWidget() {
 
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override val sizeMode = SizeMode.Responsive(
         setOf(
-            DpSize(130.dp, 110.dp),
+            DpSize(150.dp, 110.dp),
             DpSize(240.dp, 120.dp),
-            DpSize(310.dp, 160.dp)
+            DpSize(310.dp, 165.dp)
         )
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val openConfig = WirdWidgetUpdater.openWidgetConfigAction(context, WirdWidgetPrefs.TYPE_DUA)
         provideContent {
             val revision = currentState<Preferences>()[WirdWidgetKeys.REVISION] ?: 0L
             val renderData = remember(revision) {
                 val snap = WirdWidgetDataLoader.currentDuaSnapshot(context)
-                val palette = WidgetPalette.colorsFor(context)
-                val scale = WirdWidgetPrefs.getTextScaleFactor(context)
-                val showBorder = WirdWidgetPrefs.isShowBorder(context)
+                val palette = WidgetPalette.colorsFor(context, WirdWidgetPrefs.TYPE_DUA)
+                val scale = WirdWidgetPrefs.getTextScaleFactor(context, WirdWidgetPrefs.TYPE_DUA)
+                val showBorder = WirdWidgetPrefs.isShowBorder(context, WirdWidgetPrefs.TYPE_DUA)
                 val cardBg = WidgetPalette.renderGlassCardBitmap(
                     isDark = palette.isDark,
                     opacityPercent = palette.opacityPercent,
@@ -71,7 +77,7 @@ class DuaGlanceWidget : GlanceAppWidget() {
                 )
                 DuaRenderData(snap, palette, scale, cardBg)
             }
-            DuaWidgetContent(data = renderData)
+            DuaWidgetContent(data = renderData, openConfigAction = openConfig)
         }
     }
 }
@@ -84,22 +90,25 @@ private data class DuaRenderData(
 )
 
 @Composable
-private fun DuaWidgetContent(data: DuaRenderData) {
+private fun DuaWidgetContent(
+    data: DuaRenderData,
+    openConfigAction: Action
+) {
     val size = LocalSize.current
     val isCompact = size.width < 200.dp
     val maxLines = when {
-        size.height >= 150.dp -> 4
+        size.height >= 155.dp -> 4
         isCompact -> 3
-        else -> 2
+        else -> 3
     }
-    val bodySp = ((if (isCompact) 12f else 13f) * data.textScale).roundToInt().coerceIn(10, 18).sp
+    val bodySp = ((if (isCompact) 12.5f else 14f) * data.textScale).roundToInt().coerceIn(10, 19).sp
     val palette = data.palette
     val snap = data.snap
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(24.dp)
+            .cornerRadius(28.dp)
     ) {
         Image(
             provider = ImageProvider(data.cardBg),
@@ -110,68 +119,40 @@ private fun DuaWidgetContent(data: DuaRenderData) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.Horizontal.CenterHorizontally
         ) {
-            // Top bar: context badge + today's read count (strictly non-clickable)
+            // Minimalist top bar with ONLY the three-dots (⋯) button
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
+                Spacer(modifier = GlanceModifier.defaultWeight())
                 Box(
                     modifier = GlanceModifier
-                        .background(palette.goldPillBg)
-                        .cornerRadius(11.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .size(30.dp)
+                        .cornerRadius(15.dp)
+                        .clickable(openConfigAction),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = snap.badgeLabel,
-                        style = TextStyle(
-                            color = palette.gold,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
-                }
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                if (!isCompact) {
-                    Text(
-                        text = "قراءات اليوم: ${ArabicFormatting.number(snap.todayReads)}",
-                        style = TextStyle(
-                            color = palette.muted,
-                            fontSize = 10.sp
-                        ),
-                        maxLines = 1
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_more),
+                        contentDescription = "إعدادات ويدجت الدعاء",
+                        colorFilter = ColorFilter.tint(palette.moreTint),
+                        modifier = GlanceModifier.size(18.dp)
                     )
                 }
             }
 
-            Spacer(modifier = GlanceModifier.height(6.dp))
-
-            // Dua text (display-only — never launches the app)
+            // Pure dua text — tapping advances to the next dua
             Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .defaultWeight(),
+                    .defaultWeight()
+                    .clickable(actionRunCallback<NextDuaAction>()),
                 verticalAlignment = Alignment.Vertical.CenterVertically,
                 horizontalAlignment = Alignment.Horizontal.CenterHorizontally
             ) {
-                if (!isCompact) {
-                    Text(
-                        text = snap.displayTitle,
-                        style = TextStyle(
-                            color = palette.accent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(modifier = GlanceModifier.height(3.dp))
-                }
                 Text(
                     text = snap.displayText.trim(),
                     style = TextStyle(
@@ -186,84 +167,38 @@ private fun DuaWidgetContent(data: DuaRenderData) {
 
             Spacer(modifier = GlanceModifier.height(8.dp))
 
-            // Cleanly aligned action buttons
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                if (snap.hasCustomDuas) {
-                    Box(
-                        modifier = GlanceModifier
-                            .defaultWeight()
-                            .height(38.dp)
-                            .background(palette.accentPillBg)
-                            .cornerRadius(13.dp)
-                            .clickable(actionRunCallback<MarkDuaReadAction>()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.Vertical.CenterVertically,
-                            horizontalAlignment = Alignment.Horizontal.CenterHorizontally
-                        ) {
-                            Image(
-                                provider = ImageProvider(R.drawable.ic_widget_check),
-                                contentDescription = "تمت القراءة",
-                                colorFilter = ColorFilter.tint(palette.onAccent),
-                                modifier = GlanceModifier.size(16.dp)
-                            )
-                            if (!isCompact) {
-                                Spacer(modifier = GlanceModifier.width(6.dp))
-                                Text(
-                                    text = "تمت القراءة",
-                                    style = TextStyle(
-                                        color = palette.onAccent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = GlanceModifier.width(7.dp))
-
-                    Box(
-                        modifier = GlanceModifier
-                            .size(38.dp)
-                            .background(palette.pillBg)
-                            .cornerRadius(13.dp)
-                            .clickable(actionRunCallback<NextDuaAction>()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            provider = ImageProvider(R.drawable.ic_widget_next),
-                            contentDescription = "الدعاء التالي",
-                            colorFilter = ColorFilter.tint(palette.ink),
-                            modifier = GlanceModifier.size(17.dp)
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = GlanceModifier
-                            .fillMaxWidth()
-                            .height(32.dp)
-                            .background(palette.pillBg)
-                            .cornerRadius(12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isCompact) "أضف أدعيتك" else "لا توجد أدعية مضافة بعد",
-                            style = TextStyle(
-                                color = palette.muted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            maxLines = 1
-                        )
-                    }
+            // Single clean pill button: "تمت القراءة" or "تراجع"
+            if (snap.hasCustomDuas) {
+                Box(
+                    modifier = GlanceModifier
+                        .height(34.dp)
+                        .background(if (snap.isMarkedRead) palette.undoPillBg else palette.accentPillBg)
+                        .cornerRadius(17.dp)
+                        .padding(horizontal = 20.dp)
+                        .clickable(actionRunCallback<MarkDuaReadAction>()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (snap.isMarkedRead) "تراجع" else "تمت القراءة",
+                        style = TextStyle(
+                            color = if (snap.isMarkedRead) palette.undoTint else palette.onAccent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
                 }
+            } else {
+                Text(
+                    text = "أضف أدعيتك من التطبيق",
+                    style = TextStyle(
+                        color = palette.muted,
+                        fontSize = 10.sp
+                    ),
+                    maxLines = 1
+                )
             }
+            Spacer(modifier = GlanceModifier.height(4.dp))
         }
     }
 }

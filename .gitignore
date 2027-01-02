@@ -19,7 +19,14 @@ captures/
 .externalNativeBuild/
 .cxx/
 .build-outputs/
+dist/
+*.apk
+*.aab
+
+# Temporary AI Studio chat upload duplicates (README uses docs/screenshots/)
+public/assets/aistudio/
 
 # OS files
 .DS_Store
 Thumbs.db
+

@@ -1,0 +1,10 @@
+Wird is an open-source, 100% offline Android app built with Kotlin and Jetpack Compose (Material 3), featuring full Arabic (RTL) and English (LTR) support.
+
+Features:
+• Curated library of 1,250 thematic Quran verses across 13 topics with embedded offline Sahih International English translations.
+• Interactive Tasbih with per-dhikr daily goals, geometric progress orb, undo button, optional gentle haptics, and persistent saved totals.
+• Duas & Supplications manager with reading logs, priority stars, favorites, search, and local reminders.
+• Realistic Daily Challenges supporting Rest/Excuse days, weekday schedules, weekly progress dots, and true consistency percentages.
+• 26 authenticated Hadiths across 4 categories with English translations, diacritic-insensitive search, filters, and custom entries.
+• Live Share Inbox accepting text, links, and files from system apps instantaneously without restarting, plus Ideas scratchpad and Muslim Card.
+• Complete privacy: zero ads, zero tracking, zero accounts, and zero internet permission.

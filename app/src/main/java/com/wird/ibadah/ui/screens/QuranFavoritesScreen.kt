@@ -79,7 +79,11 @@ fun QuranFavoritesScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(tr("الآيات المفضلة", "Saved Verses"), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        tr("الآيات المفضلة", "Saved Verses"),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = LocalWirdColors.current.ink
+                    )
                     Text(
                         if (isEn) "${ArabicFormatting.number(favorites.size, lang)} saved verses on this device"
                         else "${ArabicFormatting.number(favorites.size, lang)} آية محفوظة على جهازك",

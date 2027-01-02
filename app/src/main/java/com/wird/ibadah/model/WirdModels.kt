@@ -153,7 +153,10 @@ data class QuranVerse(
     val surah: String,
     val surahNumber: Int = 0,
     val ayah: Int,
-    val category: String = ""
+    val category: String = "",
+    val textEn: String = "",
+    val surahEn: String = "",
+    val categoryEn: String = ""
 )
 
 @Serializable
@@ -161,7 +164,8 @@ data class ThematicVerseGroup(
     val category: String,
     val glyph: String,
     val weight: Int,
-    val verses: List<QuranVerse>
+    val verses: List<QuranVerse>,
+    val categoryEn: String = ""
 )
 
 @Serializable
@@ -172,7 +176,10 @@ data class QuranFavorite(
     val ayah: Int,
     val text: String,
     val category: String = "",
-    val addedAt: String = ""
+    val addedAt: String = "",
+    val textEn: String = "",
+    val surahEn: String = "",
+    val categoryEn: String = ""
 )
 
 @Serializable
@@ -242,7 +249,8 @@ data class NotificationSettings(
 @Serializable
 data class HadithSource(
     val collection: String = "",
-    val number: String = ""
+    val number: String = "",
+    val collectionEn: String = ""
 )
 
 @Serializable
@@ -256,7 +264,11 @@ data class HadithItem(
     val image: String = "",
     val matchedHadithId: String = "",
     val addedAt: String = "",
-    val importedImages: List<String> = emptyList()
+    val importedImages: List<String> = emptyList(),
+    val categoryEn: String = "",
+    val textEn: String = "",
+    val narratorEn: String = "",
+    val gradeEn: String = ""
 )
 
 @Serializable
@@ -264,7 +276,8 @@ data class HadithCategory(
     val id: String,
     val title: String,
     val icon: String = "book-open-check",
-    val hadiths: List<HadithItem> = emptyList()
+    val hadiths: List<HadithItem> = emptyList(),
+    val titleEn: String = ""
 )
 
 @Serializable
@@ -275,6 +288,7 @@ data class HadithCatalog(
 @Serializable
 data class AppPreferences(
     val theme: String = "dark", // "system", "light", "dark"
+    val language: String = "ar", // "ar" or "en"
     val haptics: Boolean = true,
     val homeSort: String = "default", // "default", "manual"
     val homeSections: List<String> = listOf(

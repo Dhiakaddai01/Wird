@@ -74,11 +74,14 @@ object NotificationHelper {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val isEn = runCatching { WirdRepository(context).loadAppState().preferences.language == "en" }.getOrDefault(false)
+        val fallbackTitle = if (isEn) "Wird Reminder" else "تذكير وِرد"
+        val fallbackBody = if (isEn) "You have a new reminder." else "لديك تذكير جديد."
         val notif = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.mipmap.ic_launcher_round)
-            .setContentTitle(title.ifBlank { "تذكير وِرد" })
-            .setContentText(body.ifBlank { "لديك تذكير جديد." })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { "لديك تذكير جديد." }))
+            .setContentTitle(title.ifBlank { fallbackTitle })
+            .setContentText(body.ifBlank { fallbackBody })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { fallbackBody }))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingOpen)

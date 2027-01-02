@@ -10,41 +10,53 @@ import java.util.Locale
 
 object ArabicFormatting {
     private val arabicLocale = Locale.forLanguageTag("ar")
+    private val englishLocale = Locale.US
     private val arabicNumbers = NumberFormat.getIntegerInstance(arabicLocale)
+    private val englishNumbers = NumberFormat.getIntegerInstance(englishLocale)
     private val ummAlQuraLocale = Locale.forLanguageTag("ar-SA-u-ca-islamic-umalqura")
 
-    fun number(value: Number): String = arabicNumbers.format(value.toLong())
+    fun number(value: Number, lang: String = "ar"): String =
+        if (lang == "en") englishNumbers.format(value.toLong()) else arabicNumbers.format(value.toLong())
 
     fun todayKey(): String = LocalDate.now().toString()
 
     fun dateKey(date: LocalDate): String = date.toString()
 
-    fun todayHeaderLabel(): String {
-        val formatter = DateTimeFormatter.ofPattern("EEEE، d MMMM", arabicLocale)
-        return LocalDate.now().format(formatter)
+    fun todayHeaderLabel(lang: String = "ar"): String {
+        val pattern = if (lang == "en") "EEEE, d MMMM" else "EEEE، d MMMM"
+        val locale = if (lang == "en") englishLocale else arabicLocale
+        return LocalDate.now().format(DateTimeFormatter.ofPattern(pattern, locale))
     }
 
-    fun hijriTodayLabel(): String {
+    fun hijriTodayLabel(lang: String = "ar"): String {
         return try {
             val cal = IslamicCalendar(ummAlQuraLocale)
             val day = cal.get(IslamicCalendar.DAY_OF_MONTH)
-            val months = arrayOf(
+            val months = if (lang == "en") arrayOf(
+                "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
+                "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban",
+                "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
+            ) else arrayOf(
                 "محرم", "صفر", "ربيع الأول", "ربيع الآخر",
                 "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان",
                 "رمضان", "شوال", "ذو القعدة", "ذو الحجة"
             )
             val monthIndex = cal.get(IslamicCalendar.MONTH).coerceIn(0, 11)
-            "${number(day)} ${months[monthIndex]}"
+            "${number(day, lang)} ${months[monthIndex]}"
         } catch (_: Exception) {
-            todayHeaderLabel()
+            todayHeaderLabel(lang)
         }
     }
 
-    fun formatDurationMinutes(seconds: Long): String {
+    fun formatDurationMinutes(seconds: Long, lang: String = "ar"): String {
         val totalMinutes = (seconds.coerceAtLeast(0L) / 60L).toInt()
         val hours = totalMinutes / 60
         val mins = totalMinutes % 60
-        return if (hours > 0) "${number(hours)} س ${number(mins)} د" else "${number(mins)} د"
+        return if (lang == "en") {
+            if (hours > 0) "${number(hours, lang)}h ${number(mins, lang)}m" else "${number(mins, lang)}m"
+        } else {
+            if (hours > 0) "${number(hours, lang)} س ${number(mins, lang)} د" else "${number(mins, lang)} د"
+        }
     }
 
     fun formatClockHms(totalSeconds: Long): String {
@@ -55,8 +67,8 @@ object ArabicFormatting {
         return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
     }
 
-    fun formatIsoTime(iso: String): String {
-        if (iso.isBlank()) return "ما زالت مفتوحة"
+    fun formatIsoTime(iso: String, lang: String = "ar"): String {
+        if (iso.isBlank()) return if (lang == "en") "Still open" else "ما زالت مفتوحة"
         return try {
             val zdt = Instant.parse(iso).atZone(ZoneId.systemDefault())
             DateTimeFormatter.ofPattern("HH:mm", Locale.US).format(zdt)
@@ -65,39 +77,45 @@ object ArabicFormatting {
         }
     }
 
-    fun formatIsoDateShort(iso: String): String {
+    fun formatIsoDateShort(iso: String, lang: String = "ar"): String {
         if (iso.isBlank()) return ""
         return try {
             val zdt = Instant.parse(iso).atZone(ZoneId.systemDefault())
-            DateTimeFormatter.ofPattern("d MMM yyyy", arabicLocale).format(zdt)
+            DateTimeFormatter.ofPattern("d MMM yyyy", if (lang == "en") englishLocale else arabicLocale).format(zdt)
         } catch (_: Exception) {
             iso.take(10)
         }
     }
 
-    fun formatIsoDateTime(iso: String): String {
+    fun formatIsoDateTime(iso: String, lang: String = "ar"): String {
         if (iso.isBlank()) return ""
         return try {
             val zdt = Instant.parse(iso).atZone(ZoneId.systemDefault())
-            DateTimeFormatter.ofPattern("d MMM، HH:mm", arabicLocale).format(zdt)
+            val pattern = if (lang == "en") "d MMM, HH:mm" else "d MMM، HH:mm"
+            DateTimeFormatter.ofPattern(pattern, if (lang == "en") englishLocale else arabicLocale).format(zdt)
         } catch (_: Exception) {
             iso
         }
     }
 
-    fun formatLocalDateArabic(dateKey: String, includeYear: Boolean = true): String {
+    fun formatLocalDateArabic(dateKey: String, includeYear: Boolean = true, lang: String = "ar"): String {
         return try {
             val date = LocalDate.parse(dateKey)
-            val pattern = if (includeYear) "EEEE، d MMMM yyyy" else "EEEE، d MMMM"
-            date.format(DateTimeFormatter.ofPattern(pattern, arabicLocale))
+            val pattern = when {
+                lang == "en" && includeYear -> "EEEE, d MMMM yyyy"
+                lang == "en" -> "EEEE, d MMMM"
+                includeYear -> "EEEE، d MMMM yyyy"
+                else -> "EEEE، d MMMM"
+            }
+            date.format(DateTimeFormatter.ofPattern(pattern, if (lang == "en") englishLocale else arabicLocale))
         } catch (_: Exception) {
             dateKey
         }
     }
 
-    fun formatMonthYear(year: Int, month: Int): String {
+    fun formatMonthYear(year: Int, month: Int, lang: String = "ar"): String {
         val date = LocalDate.of(year, month, 1)
-        return date.format(DateTimeFormatter.ofPattern("MMMM yyyy", arabicLocale))
+        return date.format(DateTimeFormatter.ofPattern("MMMM yyyy", if (lang == "en") englishLocale else arabicLocale))
     }
 
     fun stripArabicDiacritics(input: String): String {

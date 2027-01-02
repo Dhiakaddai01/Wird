@@ -61,13 +61,18 @@ import com.wird.ibadah.ui.components.WirdSoftButton
 import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.tr
 
-private enum class ShareFilter(val label: String) {
-    ALL("الكل"),
-    TEXT("نصوص"),
-    LINKS("روابط"),
-    MEDIA("صور وملفات"),
-    ROUTED("موجّهة لقسم")
+private enum class ShareFilter(val labelAr: String, val labelEn: String) {
+    ALL("الكل", "All"),
+    TEXT("نصوص", "Text"),
+    LINKS("روابط", "Links"),
+    MEDIA("صور وملفات", "Media"),
+    ROUTED("موجّهة لقسم", "Routed");
+
+    fun label(isEn: Boolean): String = if (isEn) labelEn else labelAr
 }
 
 @Composable
@@ -75,6 +80,8 @@ fun SharesScreen(
     state: WirdUiState,
     viewModel: WirdViewModel
 ) {
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     val shares = state.appState.shares
     var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(ShareFilter.ALL) }
@@ -111,11 +118,12 @@ fun SharesScreen(
     ) {
         item {
             WirdSectionHeader(
-                eyebrow = "استقبال فوري وحفظ منظم",
-                title = "مشاركاتي (${ArabicFormatting.number(shares.size)})"
+                eyebrow = tr("استقبال فوري وحفظ منظم", "Instant capture & organization"),
+                title = if (isEn) "My Shares (${ArabicFormatting.number(shares.size, lang)})"
+                else "مشاركاتي (${ArabicFormatting.number(shares.size, lang)})"
             ) {
                 WirdAccentButton(
-                    text = "إضافة",
+                    text = tr("إضافة", "Add"),
                     icon = IslamicIcons.Plus,
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("share_add_manual_button")
@@ -125,9 +133,9 @@ fun SharesScreen(
 
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WirdStatTile(ArabicFormatting.number(shares.size), "الإجمالي", Modifier.weight(1f), highlightGold = true)
-                WirdStatTile(ArabicFormatting.number(linksCount), "روابط", Modifier.weight(1f))
-                WirdStatTile(ArabicFormatting.number(mediaCount), "مرفقات", Modifier.weight(1f))
+                WirdStatTile(ArabicFormatting.number(shares.size, lang), tr("الإجمالي", "Total"), Modifier.weight(1f), highlightGold = true)
+                WirdStatTile(ArabicFormatting.number(linksCount, lang), tr("روابط", "Links"), Modifier.weight(1f))
+                WirdStatTile(ArabicFormatting.number(mediaCount, lang), tr("مرفقات", "Attachments"), Modifier.weight(1f))
             }
         }
 
@@ -136,7 +144,7 @@ fun SharesScreen(
                 WirdTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = "ابحث في العناوين أو النصوص أو الروابط...",
+                    label = tr("ابحث في العناوين أو النصوص أو الروابط...", "Search titles, text, or links..."),
                     testTag = "shares_search_input"
                 )
                 Row(
@@ -147,7 +155,7 @@ fun SharesScreen(
                 ) {
                     ShareFilter.entries.forEach { filter ->
                         WirdFilterChip(
-                            label = filter.label,
+                            label = filter.label(isEn),
                             selected = activeFilter == filter,
                             onClick = { activeFilter = filter }
                         )
@@ -160,11 +168,14 @@ fun SharesScreen(
             item {
                 WirdEmptyState(
                     icon = IslamicIcons.ShareArch,
-                    title = if (shares.isEmpty()) "لا توجد مشاركات واردة بعد" else "لا توجد مشاركات مطابقة",
+                    title = if (shares.isEmpty()) tr("لا توجد مشاركات واردة بعد", "No saved shares yet") else tr("لا توجد مشاركات مطابقة", "No matching shares"),
                     subtitle = if (shares.isEmpty()) {
-                        "شارك أي نص أو رابط أو صورة إلى وِرد من أي تطبيق وستظهر هنا فوراً دون الحاجة لإعادة التشغيل، أو اضغط إضافة للصق من الحافظة."
+                        tr(
+                            "شارك أي نص أو رابط أو صورة إلى وِرد من أي تطبيق وستظهر هنا فوراً دون الحاجة لإعادة التشغيل، أو اضغط إضافة للصق من الحافظة.",
+                            "Share any text, link, or image to Wird from another app and it will appear instantly, or tap Add to paste from clipboard."
+                        )
                     } else {
-                        "جرّب تغيير كلمة البحث أو التصفية."
+                        tr("جرّب تغيير كلمة البحث أو التصفية.", "Try changing your search or filter.")
                     }
                 )
             }
@@ -193,8 +204,13 @@ fun SharesScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("حذف المشاركة؟") },
-            text = { Text("سيتم حذف «${target.title.ifBlank { "هذه المشاركة" }}» ومرفقاتها نهائياً من جهازك.") },
+            title = { Text(tr("حذف المشاركة؟", "Delete share?")) },
+            text = {
+                Text(
+                    if (isEn) "“${target.title.ifBlank { "This share" }}” and its attachments will be permanently removed from your device."
+                    else "سيتم حذف «${target.title.ifBlank { "هذه المشاركة" }}» ومرفقاتها نهائياً من جهازك."
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -202,12 +218,12 @@ fun SharesScreen(
                         pendingDelete = null
                     }
                 ) {
-                    Text("حذف", color = LocalWirdColors.current.danger)
+                    Text(tr("حذف", "Delete"), color = LocalWirdColors.current.danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
-                    Text("إلغاء")
+                    Text(tr("إلغاء", "Cancel"))
                 }
             }
         )
@@ -220,6 +236,7 @@ private fun AddManualShareDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
     val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
@@ -238,9 +255,9 @@ private fun AddManualShareDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("إضافة أو لصق مشاركة", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(tr("إضافة أو لصق مشاركة", "Add or paste share"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 WirdSoftButton(
-                    text = "لصق من الحافظة",
+                    text = tr("لصق من الحافظة", "Paste from clipboard"),
                     icon = IslamicIcons.Copy,
                     onClick = {
                         val cm = context.getSystemService(ClipboardManager::class.java)
@@ -250,16 +267,16 @@ private fun AddManualShareDialog(
                             if (title.isBlank()) title = clip.lines().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()
                             errorMsg = null
                         } else {
-                            errorMsg = "الحافظة فارغة حالياً"
+                            errorMsg = if (isEn) "Clipboard is empty" else "الحافظة فارغة حالياً"
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("share_paste_clipboard_button")
                 )
-                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان اختياري")
+                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = tr("عنوان اختياري", "Optional title"))
                 WirdTextField(
                     value = text,
                     onValueChange = { text = it; errorMsg = null },
-                    label = "النص أو الرابط",
+                    label = tr("النص أو الرابط", "Text or link"),
                     singleLine = false,
                     minLines = 3,
                     testTag = "share_manual_text_input"
@@ -267,14 +284,14 @@ private fun AddManualShareDialog(
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
-                        text = "حفظ المشاركة",
+                        text = tr("حفظ المشاركة", "Save share"),
                         onClick = {
-                            if (title.isBlank() && text.isBlank()) errorMsg = "أدخل نصاً أو رابطاً أولاً"
+                            if (title.isBlank() && text.isBlank()) errorMsg = if (isEn) "Enter text or a link first" else "أدخل نصاً أو رابطاً أولاً"
                             else onSave(title, text)
                         },
                         modifier = Modifier.weight(1f).testTag("share_manual_save_button")
                     )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
+                    WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = onDismiss)
                 }
             }
         }
@@ -289,17 +306,19 @@ private fun ShareItemCard(
     onRequestDelete: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     val context = LocalContext.current
-    val destOptions = remember {
+    val destOptions = remember(isEn) {
         listOf(
-            "shares" to "مشاركاتي فقط",
-            "ideas" to "مسودة الأفكار",
-            "dua" to "الأدعية",
-            "dhikr" to "المسبحة"
+            "shares" to if (isEn) "Shares only" else "مشاركاتي فقط",
+            "ideas" to if (isEn) "Ideas" else "مسودة الأفكار",
+            "dua" to if (isEn) "Duas" else "الأدعية",
+            "dhikr" to if (isEn) "Tasbih" else "المسبحة"
         )
     }
-    val destLabels = remember { destOptions.toMap() }
-    val allowedDestinations = remember { destLabels.keys }
+    val destLabels = remember(destOptions) { destOptions.toMap() }
+    val allowedDestinations = remember(destLabels) { destLabels.keys }
     var routeExpanded by remember(share.id) { mutableStateOf(false) }
     var destination by remember(share.id, share.savedTo) {
         mutableStateOf(share.savedTo.takeIf { it in allowedDestinations } ?: "shares")
@@ -311,15 +330,15 @@ private fun ShareItemCard(
     }
     var fTitle by remember(share.id) { mutableStateOf(share.title.ifBlank { combinedBody.lineSequence().firstOrNull().orEmpty().take(48) }) }
     var fBody by remember(share.id) { mutableStateOf(combinedBody) }
-    var fCategory by remember(share.id) { mutableStateOf("من مشاركاتي") }
-    var fSource by remember(share.id) { mutableStateOf("مشاركة محفوظة") }
+    var fCategory by remember(share.id) { mutableStateOf(if (isEn) "From Shares" else "من مشاركاتي") }
+    var fSource by remember(share.id) { mutableStateOf(if (isEn) "Saved Share" else "مشاركة محفوظة") }
     var fGoal by remember(share.id) { mutableStateOf("33") }
 
     val typeBadge = when {
-        share.attachments.any { it.mimeType.startsWith("image/") } -> "صورة"
-        share.attachments.isNotEmpty() -> "مرفق"
-        share.url.isNotBlank() -> "رابط"
-        else -> "نص"
+        share.attachments.any { it.mimeType.startsWith("image/") } -> tr("صورة", "Image")
+        share.attachments.isNotEmpty() -> tr("مرفق", "File")
+        share.url.isNotBlank() -> tr("رابط", "Link")
+        else -> tr("نص", "Text")
     }
 
     WirdGlassCard(modifier = Modifier.testTag("share_card_${share.id}")) {
@@ -353,7 +372,7 @@ private fun ShareItemCard(
                         border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f))
                     ) {
                         Text(
-                            text = "محفوظ في: ${destLabels[share.savedTo]}",
+                            text = if (isEn) "Saved in: ${destLabels[share.savedTo]}" else "محفوظ في: ${destLabels[share.savedTo]}",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (colors.isDark) colors.accent else colors.accentDeep,
                             maxLines = 1,
@@ -364,14 +383,14 @@ private fun ShareItemCard(
                 }
             }
             Text(
-                text = ArabicFormatting.formatIsoDateTime(share.receivedAt),
+                text = ArabicFormatting.formatIsoDateTime(share.receivedAt, lang),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.muted
             )
         }
 
         // Title & text
-        Text(share.title.ifBlank { "مشاركة واردة" }, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        Text(share.title.ifBlank { tr("مشاركة واردة", "Incoming share") }, style = MaterialTheme.typography.titleMedium, color = colors.ink)
         if (share.text.isNotBlank()) {
             Text(share.text, style = MaterialTheme.typography.bodyMedium, color = colors.ink.copy(alpha = 0.9f))
         }
@@ -386,10 +405,10 @@ private fun ShareItemCard(
                             if (uri.scheme == "http" || uri.scheme == "https") {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             } else {
-                                viewModel.showToast("الرابط غير مدعوم للفتح المباشر.")
+                                viewModel.showToast(if (isEn) "Link scheme is not supported." else "الرابط غير مدعوم للفتح المباشر.")
                             }
                         }.onFailure {
-                            viewModel.showToast("لا يوجد متصفح لفتح الرابط.")
+                            viewModel.showToast(if (isEn) "No browser found to open link." else "لا يوجد متصفح لفتح الرابط.")
                         }
                     },
                 shape = RoundedCornerShape(12.dp),
@@ -410,7 +429,7 @@ private fun ShareItemCard(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "فتح",
+                        text = tr("فتح", "Open"),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = colors.gold,
                         modifier = Modifier.padding(start = 8.dp)
@@ -452,7 +471,7 @@ private fun ShareItemCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = att.name.ifBlank { "مرفق" },
+                                    text = att.name.ifBlank { tr("مرفق", "Attachment") },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (colors.isDark) colors.accent else colors.accentDeep,
                                     maxLines = 1,
@@ -460,7 +479,8 @@ private fun ShareItemCard(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = "${ArabicFormatting.number(sizeKb.toInt())} ك.ب · فتح",
+                                    text = if (isEn) "${ArabicFormatting.number(sizeKb.toInt(), lang)} KB · Open"
+                                    else "${ArabicFormatting.number(sizeKb.toInt(), lang)} ك.ب · فتح",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.muted,
                                     modifier = Modifier.padding(start = 8.dp)
@@ -478,31 +498,33 @@ private fun ShareItemCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val shareFallbackLabel = tr("مشاركة", "Share")
+            val shareCopiedMsg = tr("تم نسخ المشاركة", "Share copied")
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(
                     onClick = {
                         viewModel.copyToClipboard(
-                            share.title.ifBlank { "مشاركة" },
+                            share.title.ifBlank { shareFallbackLabel },
                             combinedBody.ifBlank { share.title },
-                            "تم نسخ المشاركة"
+                            shareCopiedMsg
                         )
                     }
                 ) {
-                    Icon(IslamicIcons.Copy, contentDescription = "نسخ", tint = colors.muted)
+                    Icon(IslamicIcons.Copy, contentDescription = tr("نسخ", "Copy"), tint = colors.muted)
                 }
                 IconButton(
                     onClick = {
                         viewModel.shareText(share.title, combinedBody.ifBlank { share.title })
                     }
                 ) {
-                    Icon(IslamicIcons.ShareArch, contentDescription = "مشاركة", tint = colors.muted)
+                    Icon(IslamicIcons.ShareArch, contentDescription = tr("مشاركة", "Share"), tint = colors.muted)
                 }
                 IconButton(onClick = onRequestDelete) {
-                    Icon(IslamicIcons.Trash, contentDescription = "حذف المشاركة", tint = colors.danger)
+                    Icon(IslamicIcons.Trash, contentDescription = tr("حذف المشاركة", "Delete share"), tint = colors.danger)
                 }
             }
             WirdSoftButton(
-                text = if (routeExpanded) "إخفاء التوجيه" else "توجيه لقسم",
+                text = if (routeExpanded) tr("إخفاء التوجيه", "Hide routing") else tr("توجيه لقسم", "Route to section"),
                 icon = if (routeExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
                 onClick = { routeExpanded = !routeExpanded }
             )
@@ -511,7 +533,7 @@ private fun ShareItemCard(
         AnimatedVisibility(visible = routeExpanded) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HorizontalDivider(color = colors.line)
-                Text("توجيه نسخة إلى قسم", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                Text(tr("توجيه نسخة إلى قسم", "Save a copy to a section"), style = MaterialTheme.typography.labelLarge, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     destOptions.forEach { (key, label) ->
                         WirdFilterChip(
@@ -524,23 +546,25 @@ private fun ShareItemCard(
 
                 when (destination) {
                     "ideas" -> {
-                        WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = "عنوان المسودة")
-                        WirdTextField(value = fBody, onValueChange = { fBody = it }, label = "المحتوى", singleLine = false, minLines = 2)
+                        WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = tr("عنوان المسودة", "Note title"))
+                        WirdTextField(value = fBody, onValueChange = { fBody = it }, label = tr("المحتوى", "Content"), singleLine = false, minLines = 2)
                     }
                     "dua" -> {
-                        WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = "عنوان الدعاء")
-                        WirdTextField(value = fCategory, onValueChange = { fCategory = it }, label = "التصنيف")
-                        WirdTextField(value = fBody, onValueChange = { fBody = it }, label = "نص الدعاء", singleLine = false, minLines = 2)
-                        WirdTextField(value = fSource, onValueChange = { fSource = it }, label = "المصدر")
+                        WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = tr("عنوان الدعاء", "Dua title"))
+                        WirdTextField(value = fCategory, onValueChange = { fCategory = it }, label = tr("التصنيف", "Category"))
+                        WirdTextField(value = fBody, onValueChange = { fBody = it }, label = tr("نص الدعاء", "Dua text"), singleLine = false, minLines = 2)
+                        WirdTextField(value = fSource, onValueChange = { fSource = it }, label = tr("المصدر", "Source"))
                     }
                     "dhikr" -> {
-                        WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = "اسم الذكر")
-                        WirdTextField(value = fGoal, onValueChange = { fGoal = it.filter(Char::isDigit) }, label = "الهدف اليومي")
+                        WirdTextField(value = fTitle, onValueChange = { fTitle = it }, label = tr("اسم الذكر", "Dhikr name"))
+                        WirdTextField(value = fGoal, onValueChange = { fGoal = it.filter(Char::isDigit) }, label = tr("الهدف اليومي", "Daily goal"))
                     }
                 }
 
                 WirdAccentButton(
-                    text = if (destination == "shares") "إبقاء في مشاركاتي فقط" else "حفظ نسخة في ${destLabels[destination]}",
+                    text = if (destination == "shares") tr("إبقاء في مشاركاتي فقط", "Keep in Shares only")
+                    else if (isEn) "Save copy to ${destLabels[destination]}"
+                    else "حفظ نسخة في ${destLabels[destination]}",
                     onClick = {
                         val map = when (destination) {
                             "ideas" -> mapOf("title" to fTitle, "body" to fBody)

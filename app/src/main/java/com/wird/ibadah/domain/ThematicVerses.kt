@@ -131,13 +131,19 @@ object ThematicVerses {
         val candidates = pickedGroup.verses.filter { "${it.surah}:${it.ayah}" != excludeRef }
             .ifEmpty { pickedGroup.verses }
         val chosen = candidates[Random.nextInt(candidates.size)]
-        return chosen.copy(category = pickedGroup.category)
+        return chosen.copy(
+            category = pickedGroup.category,
+            categoryEn = chosen.categoryEn.ifBlank { pickedGroup.categoryEn }
+        )
     }
 
     fun findVerseByReference(groups: List<ThematicVerseGroup>, reference: String): QuranVerse? {
         for (g in groups) {
             val match = g.verses.firstOrNull { "${it.surah}:${it.ayah}" == reference }
-            if (match != null) return match.copy(category = g.category)
+            if (match != null) return match.copy(
+                category = g.category,
+                categoryEn = match.categoryEn.ifBlank { g.categoryEn }
+            )
         }
         return null
     }
@@ -156,7 +162,10 @@ object ThematicVerses {
                     ayah = verse.ayah,
                     text = verse.text,
                     category = verse.category,
-                    addedAt = Instant.now().toString()
+                    addedAt = Instant.now().toString(),
+                    textEn = verse.textEn,
+                    surahEn = verse.surahEn,
+                    categoryEn = verse.categoryEn
                 )
             ) + favorites
         }

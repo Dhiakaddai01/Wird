@@ -15,7 +15,10 @@ data class ChallengeTemplate(
     val targetPerPeriod: Int,
     val subtitle: String,
     val scheduledDays: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7),
-    val note: String = ""
+    val note: String = "",
+    val titleEn: String = "",
+    val subtitleEn: String = "",
+    val noteEn: String = ""
 )
 
 data class ChallengeDayDot(
@@ -57,10 +60,26 @@ object ChallengeLogic {
         "character" to "أخلاق"
     )
 
+    val categoryLabelsEn: Map<String, String> = linkedMapOf(
+        "quran" to "Quran",
+        "dhikr" to "Dhikr",
+        "dua" to "Dua",
+        "prayer" to "Prayer",
+        "charity" to "Charity",
+        "fasting" to "Fasting",
+        "character" to "Character"
+    )
+
     val frequencyLabels: Map<String, String> = linkedMapOf(
         "daily" to "يومي / مجدول",
         "weekly" to "أسبوعي",
         "count" to "هدف بالعدد"
+    )
+
+    val frequencyLabelsEn: Map<String, String> = linkedMapOf(
+        "daily" to "Daily / Scheduled",
+        "weekly" to "Weekly",
+        "count" to "Count Goal"
     )
 
     /** Saturday-first Arabic weekday labels mapped to ISO DayOfWeek values (1=Mon .. 7=Sun). */
@@ -74,6 +93,27 @@ object ChallengeLogic {
         5 to "الجمعة"
     )
 
+    val weekdayOptionsEn: List<Pair<Int, String>> = listOf(
+        6 to "Sat",
+        7 to "Sun",
+        1 to "Mon",
+        2 to "Tue",
+        3 to "Wed",
+        4 to "Thu",
+        5 to "Fri"
+    )
+
+    fun categoryLabel(key: String, lang: String = "ar"): String =
+        if (lang == "en") (categoryLabelsEn[key] ?: categoryLabels[key] ?: key)
+        else (categoryLabels[key] ?: key)
+
+    fun frequencyLabel(key: String, lang: String = "ar"): String =
+        if (lang == "en") (frequencyLabelsEn[key] ?: frequencyLabels[key] ?: key)
+        else (frequencyLabels[key] ?: key)
+
+    fun weekdays(lang: String = "ar"): List<Pair<Int, String>> =
+        if (lang == "en") weekdayOptionsEn else weekdayOptions
+
     val templates: List<ChallengeTemplate> = listOf(
         ChallengeTemplate(
             id = "tpl-quran-two-pages",
@@ -83,7 +123,10 @@ object ChallengeLogic {
             duration = 30,
             targetPerPeriod = 1,
             subtitle = "ورد قرآني يسير وثابت يجدد القلب كل يوم",
-            note = "بعد صلاة الفجر أو قبل النوم مباشرة"
+            note = "بعد صلاة الفجر أو قبل النوم مباشرة",
+            titleEn = "Read 2 Quran pages daily",
+            subtitleEn = "A gentle, steady daily portion that renews the heart",
+            noteEn = "After Fajr prayer or right before sleep"
         ),
         ChallengeTemplate(
             id = "tpl-adhkar-morning-evening",
@@ -93,7 +136,10 @@ object ChallengeLogic {
             duration = 30,
             targetPerPeriod = 2,
             subtitle = "حفظ للقلب والروح مرتين في اليوم",
-            note = "مرة بعد الفجر ومرة بعد العصر"
+            note = "مرة بعد الفجر ومرة بعد العصر",
+            titleEn = "Morning & evening adhkar",
+            subtitleEn = "Protection and peace for the heart twice a day",
+            noteEn = "Once after Fajr and once after Asr"
         ),
         ChallengeTemplate(
             id = "tpl-fasting-mon-thu",
@@ -104,7 +150,10 @@ object ChallengeLogic {
             targetPerPeriod = 1,
             subtitle = "سنة نبوية مجدولة ليومي الاثنين والخميس فقط",
             scheduledDays = listOf(1, 4),
-            note = "أيام تُعرض فيها الأعمال على الله"
+            note = "أيام تُعرض فيها الأعمال على الله",
+            titleEn = "Fast Mondays & Thursdays",
+            subtitleEn = "Prophetic Sunnah scheduled for Mon & Thu only",
+            noteEn = "Days on which deeds are presented to Allah"
         ),
         ChallengeTemplate(
             id = "tpl-istighfar-100",
@@ -114,7 +163,10 @@ object ChallengeLogic {
             duration = 21,
             targetPerPeriod = 1,
             subtitle = "مفتاح الطمأنينة والفرج والبركة",
-            note = "أثناء المشي أو الانتظار"
+            note = "أثناء المشي أو الانتظار",
+            titleEn = "Seek forgiveness (Istighfar) 100 times",
+            subtitleEn = "A key to serenity, relief, and blessing",
+            noteEn = "While walking or waiting"
         ),
         ChallengeTemplate(
             id = "tpl-duha-prayer",
@@ -124,7 +176,10 @@ object ChallengeLogic {
             duration = 30,
             targetPerPeriod = 1,
             subtitle = "صدقة عن كل مفصل في بداية اليوم",
-            note = "من بعد الشروق بربع ساعة حتى قبل الظهر"
+            note = "من بعد الشروق بربع ساعة حتى قبل الظهر",
+            titleEn = "Pray 2 rak'ahs of Duha",
+            subtitleEn = "Charity for every joint at the start of your day",
+            noteEn = "15 min after sunrise until before Dhuhr"
         ),
         ChallengeTemplate(
             id = "tpl-surah-kahf",
@@ -135,7 +190,10 @@ object ChallengeLogic {
             targetPerPeriod = 1,
             subtitle = "مجدول تلقائياً ليوم الجمعة فقط",
             scheduledDays = listOf(5),
-            note = "نور بين الجمعتين"
+            note = "نور بين الجمعتين",
+            titleEn = "Read Surah Al-Kahf on Friday",
+            subtitleEn = "Automatically scheduled for Fridays only",
+            noteEn = "A light between the two Fridays"
         ),
         ChallengeTemplate(
             id = "tpl-qiyam-2",
@@ -145,7 +203,10 @@ object ChallengeLogic {
             duration = 21,
             targetPerPeriod = 1,
             subtitle = "بداية واقعية للثبات على قيام الليل قبل الوتر",
-            note = "لو قبل الفجر بعشر دقائق"
+            note = "لو قبل الفجر بعشر دقائق",
+            titleEn = "2 light rak'ahs of night prayer",
+            subtitleEn = "A realistic way to build consistency before Witr",
+            noteEn = "Even 10 minutes before Fajr"
         ),
         ChallengeTemplate(
             id = "tpl-weekly-charity",
@@ -155,7 +216,10 @@ object ChallengeLogic {
             duration = 8,
             targetPerPeriod = 1,
             subtitle = "عطية خفية أو كلمة طيبة أو تفريج كربة كل أسبوع",
-            note = "المداومة أهم من الكثرة"
+            note = "المداومة أهم من الكثرة",
+            titleEn = "Weekly charity or act of kindness",
+            subtitleEn = "A hidden gift, kind word, or easing someone's burden",
+            noteEn = "Consistency matters more than size"
         ),
         ChallengeTemplate(
             id = "tpl-dua-parents",
@@ -165,7 +229,10 @@ object ChallengeLogic {
             duration = 30,
             targetPerPeriod = 1,
             subtitle = "برٌّ مستمر وأثر لا ينقطع",
-            note = "في السجود أو بعد الصلاة"
+            note = "في السجود أو بعد الصلاة",
+            titleEn = "Make dua for parents & family",
+            subtitleEn = "Ongoing kindness and lasting reward",
+            noteEn = "In sujud or right after prayer"
         ),
         ChallengeTemplate(
             id = "tpl-calm-speech",
@@ -175,7 +242,10 @@ object ChallengeLogic {
             duration = 14,
             targetPerPeriod = 1,
             subtitle = "تزكية للنفس وعافية في العلاقات",
-            note = "الكلمة الطيبة صدقة"
+            note = "الكلمة الطيبة صدقة",
+            titleEn = "Guard the tongue & avoid backbiting",
+            subtitleEn = "Self-purification and healthier relationships",
+            noteEn = "A good word is charity"
         ),
         ChallengeTemplate(
             id = "tpl-charity-count",
@@ -185,7 +255,10 @@ object ChallengeLogic {
             duration = 10,
             targetPerPeriod = 1,
             subtitle = "هدف بالعدد مفتوح المدة حسب استطاعتك",
-            note = "سجّل كل عمل خير فور إتمامه"
+            note = "سجّل كل عمل خير فور إتمامه",
+            titleEn = "Complete 10 acts of charity or good",
+            subtitleEn = "Open-ended count goal at your own pace",
+            noteEn = "Log each good deed as you finish it"
         )
     )
 
@@ -199,10 +272,25 @@ object ChallengeLogic {
         DayOfWeek.FRIDAY -> "ج"
     }
 
-    fun formatScheduledDaysLabel(days: List<Int>): String {
+    fun shortDayLabel(dayOfWeek: DayOfWeek, lang: String = "ar"): String =
+        if (lang == "en") when (dayOfWeek) {
+            DayOfWeek.SATURDAY -> "Sa"
+            DayOfWeek.SUNDAY -> "Su"
+            DayOfWeek.MONDAY -> "Mo"
+            DayOfWeek.TUESDAY -> "Tu"
+            DayOfWeek.WEDNESDAY -> "We"
+            DayOfWeek.THURSDAY -> "Th"
+            DayOfWeek.FRIDAY -> "Fr"
+        } else shortArabicDay(dayOfWeek)
+
+    fun shortDayLabelFromKey(dateKey: String, lang: String = "ar"): String =
+        runCatching { shortDayLabel(LocalDate.parse(dateKey).dayOfWeek, lang) }.getOrDefault("")
+
+    fun formatScheduledDaysLabel(days: List<Int>, lang: String = "ar"): String {
         val clean = days.filter { it in 1..7 }.distinct()
-        if (clean.isEmpty() || clean.size == 7) return "كل يوم"
-        return weekdayOptions.filter { it.first in clean }.joinToString("، ") { it.second }
+        if (clean.isEmpty() || clean.size == 7) return if (lang == "en") "Every day" else "كل يوم"
+        val sep = if (lang == "en") ", " else "، "
+        return weekdays(lang).filter { it.first in clean }.joinToString(sep) { it.second }
     }
 
     fun countForDay(item: ChallengeItem, dateKey: String): Int = item.dates.count { it == dateKey }

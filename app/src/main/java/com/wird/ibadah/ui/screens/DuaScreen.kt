@@ -46,6 +46,9 @@ import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.tr
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -54,6 +57,8 @@ fun DuaScreen(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     var showAddDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var filterMode by remember { mutableStateOf("all") } // all, fav, important
@@ -89,14 +94,14 @@ fun DuaScreen(
         item {
             WirdSectionBanner(
                 imageRes = R.drawable.section_dua_prayer,
-                eyebrow = "مناجاة وتضرع",
-                title = "الأدعية والأوراد",
-                subtitle = "تتبع أدعيتك المهمة وسجل قراءتك اليومية وأضف تذكيرات مخصصة.",
+                eyebrow = tr("مناجاة وتضرع", "Supplication & Reflection"),
+                title = tr("الأدعية والأوراد", "Duas & Supplications"),
+                subtitle = tr("تتبع أدعيتك المهمة وسجل قراءتك اليومية وأضف تذكيرات مخصصة.", "Track your important duas, log daily readings, and set custom reminders."),
                 creditLabel = "Wikimedia Commons — Dua Prayer",
                 creditUrl = "https://commons.wikimedia.org/wiki/Category:Islamic_prayer",
                 trailingAction = {
                     WirdAccentButton(
-                        text = "إضافة",
+                        text = tr("إضافة", "Add"),
                         icon = IslamicIcons.Plus,
                         onClick = { showAddDialog = true },
                         modifier = Modifier.testTag("dua_add_button")
@@ -108,19 +113,19 @@ fun DuaScreen(
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WirdStatTile(
-                    value = ArabicFormatting.number(state.appState.duaItems.size),
-                    label = "إجمالي الأدعية",
+                    value = ArabicFormatting.number(state.appState.duaItems.size, lang),
+                    label = tr("إجمالي الأدعية", "Total duas"),
                     modifier = Modifier.weight(1f)
                 )
                 WirdStatTile(
-                    value = ArabicFormatting.number(summary.importantCount),
-                    label = "أدعية قريبة",
+                    value = ArabicFormatting.number(summary.importantCount, lang),
+                    label = tr("أدعية قريبة", "Tracked duas"),
                     highlightGold = true,
                     modifier = Modifier.weight(1f)
                 )
                 WirdStatTile(
-                    value = ArabicFormatting.number(summary.readsToday),
-                    label = "قراءات اليوم",
+                    value = ArabicFormatting.number(summary.readsToday, lang),
+                    label = tr("قراءات اليوم", "Read today"),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -131,17 +136,17 @@ fun DuaScreen(
                 WirdTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = "بحث في الأدعية",
-                    placeholder = "اكتب كلمة من الدعاء أو عنوانه...",
+                    label = tr("بحث في الأدعية", "Search duas"),
+                    placeholder = tr("اكتب كلمة من الدعاء أو عنوانه...", "Search by title, text, or source..."),
                     testTag = "dua_search_input"
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    WirdFilterChip("الكل", selected = filterMode == "all", onClick = { filterMode = "all" })
-                    WirdFilterChip("المفضلة", selected = filterMode == "fav", onClick = { filterMode = "fav" })
-                    WirdFilterChip("الأدعية المتتبعة", selected = filterMode == "important", onClick = { filterMode = "important" })
+                    WirdFilterChip(tr("الكل", "All"), selected = filterMode == "all", onClick = { filterMode = "all" })
+                    WirdFilterChip(tr("المفضلة", "Favorites"), selected = filterMode == "fav", onClick = { filterMode = "fav" })
+                    WirdFilterChip(tr("الأدعية المتتبعة", "Tracked"), selected = filterMode == "important", onClick = { filterMode = "important" })
                 }
             }
         }
@@ -150,8 +155,8 @@ fun DuaScreen(
             item {
                 WirdEmptyState(
                     icon = IslamicIcons.DuaHands,
-                    title = "لا توجد أدعية مطابقة",
-                    subtitle = "جرّب تغيير البحث أو أضف دعاءً جديداً."
+                    title = tr("لا توجد أدعية مطابقة", "No matching duas"),
+                    subtitle = tr("جرّب تغيير البحث أو أضف دعاءً جديداً.", "Try a different search or add a new dua.")
                 )
             }
         } else {
@@ -190,19 +195,19 @@ fun DuaScreen(
                                 IconButton(onClick = { viewModel.toggleDuaImportant(dua.id) }) {
                                     Icon(
                                         imageVector = if (dua.important) IslamicIcons.StarFilled else IslamicIcons.Star,
-                                        contentDescription = "تتبع الدعاء",
+                                        contentDescription = tr("تتبع الدعاء", "Track dua"),
                                         tint = if (dua.important) colors.gold else colors.muted
                                     )
                                 }
                                 IconButton(onClick = { viewModel.toggleDuaFavorite(dua.id) }) {
                                     Icon(
                                         imageVector = if (isFav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
-                                        contentDescription = "المفضلة",
+                                        contentDescription = tr("المفضلة", "Favorite"),
                                         tint = if (isFav) colors.danger else colors.muted
                                     )
                                 }
                                 IconButton(onClick = { viewModel.openContextMenu("dua", dua.id) }) {
-                                    Icon(IslamicIcons.MoreVert, contentDescription = "خيارات الدعاء", tint = colors.muted)
+                                    Icon(IslamicIcons.MoreVert, contentDescription = tr("خيارات الدعاء", "Dua options"), tint = colors.muted)
                                 }
                             }
                         }
@@ -222,11 +227,20 @@ fun DuaScreen(
                             ) {
                                 Text(
                                     text = buildString {
-                                        append(if (tracked.readToday) "قُرئ اليوم · " else "لم يُقرأ اليوم · ")
-                                        append("حضور: ${ArabicFormatting.number(tracked.presentDays)} · ")
-                                        append("فوات: ${ArabicFormatting.number(tracked.missedDays)}")
-                                        if (tracked.lastReadAt.isNotBlank()) {
-                                            append(" · آخر قراءة ${ArabicFormatting.formatIsoTime(tracked.lastReadAt)}")
+                                        if (isEn) {
+                                            append(if (tracked.readToday) "Read today · " else "Not read today · ")
+                                            append("Present: ${ArabicFormatting.number(tracked.presentDays, lang)} · ")
+                                            append("Missed: ${ArabicFormatting.number(tracked.missedDays, lang)}")
+                                            if (tracked.lastReadAt.isNotBlank()) {
+                                                append(" · Last read ${ArabicFormatting.formatIsoTime(tracked.lastReadAt, lang)}")
+                                            }
+                                        } else {
+                                            append(if (tracked.readToday) "قُرئ اليوم · " else "لم يُقرأ اليوم · ")
+                                            append("حضور: ${ArabicFormatting.number(tracked.presentDays, lang)} · ")
+                                            append("فوات: ${ArabicFormatting.number(tracked.missedDays, lang)}")
+                                            if (tracked.lastReadAt.isNotBlank()) {
+                                                append(" · آخر قراءة ${ArabicFormatting.formatIsoTime(tracked.lastReadAt, lang)}")
+                                            }
                                         }
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -242,7 +256,7 @@ fun DuaScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             WirdAccentButton(
-                                text = "قرأت الدعاء",
+                                text = tr("قرأت الدعاء", "Mark as read"),
                                 icon = IslamicIcons.CheckCircle,
                                 onClick = { viewModel.markDuaRead(dua.id) },
                                 modifier = Modifier
@@ -252,16 +266,16 @@ fun DuaScreen(
                             IconButton(onClick = { viewModel.openReminderDialog("dua", dua.id) }) {
                                 Icon(
                                     IslamicIcons.DomeBell,
-                                    contentDescription = "تذكير الدعاء",
+                                    contentDescription = tr("تذكير الدعاء", "Dua reminder"),
                                     tint = if (hasReminder) colors.gold else colors.muted
                                 )
                             }
                             IconButton(
                                 onClick = {
-                                    viewModel.copyToClipboard(dua.title, "${dua.text}\n(${dua.source})", "تم نسخ الدعاء")
+                                    viewModel.copyToClipboard(dua.title, "${dua.text}\n(${dua.source})", if (isEn) "Dua copied" else "تم نسخ الدعاء")
                                 }
                             ) {
-                                Icon(IslamicIcons.Copy, contentDescription = "نسخ الدعاء", tint = colors.muted)
+                                Icon(IslamicIcons.Copy, contentDescription = tr("نسخ الدعاء", "Copy dua"), tint = colors.muted)
                             }
                         }
                     }

@@ -44,11 +44,16 @@ data class IslamicTimeAtmosphere(
     val bottomBase: Color
 )
 
-fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour): IslamicTimeAtmosphere {
+fun currentIslamicAtmosphere(
+    isDark: Boolean,
+    hour: Int = LocalTime.now().hour,
+    lang: String = "ar"
+): IslamicTimeAtmosphere {
+    val isEn = lang == "en"
     return when (hour) {
         in 4..6 -> if (isDark) {
             IslamicTimeAtmosphere(
-                periodLabel = "نور الفجر",
+                periodLabel = if (isEn) "Dawn Light" else "نور الفجر",
                 primaryGlow = Color(0x402C6F7E),
                 secondaryGlow = Color(0x36D7A56E),
                 tertiaryGlow = Color(0x285B7FA6),
@@ -57,7 +62,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
             )
         } else {
             IslamicTimeAtmosphere(
-                periodLabel = "نور الفجر",
+                periodLabel = if (isEn) "Dawn Light" else "نور الفجر",
                 primaryGlow = Color(0x389DC9C2),
                 secondaryGlow = Color(0x38E7C08E),
                 tertiaryGlow = Color(0x24B8CFE2),
@@ -68,7 +73,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
 
         in 7..14 -> if (isDark) {
             IslamicTimeAtmosphere(
-                periodLabel = "سكينة الضحى",
+                periodLabel = if (isEn) "Morning Calm" else "سكينة الضحى",
                 primaryGlow = Color(0x381B7E74),
                 secondaryGlow = Color(0x29C8A252),
                 tertiaryGlow = Color(0x242A627A),
@@ -77,7 +82,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
             )
         } else {
             IslamicTimeAtmosphere(
-                periodLabel = "سكينة الضحى",
+                periodLabel = if (isEn) "Morning Calm" else "سكينة الضحى",
                 primaryGlow = Color(0x3D9AD0BD),
                 secondaryGlow = Color(0x2BDDBB74),
                 tertiaryGlow = Color(0x26C4DCD4),
@@ -88,7 +93,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
 
         in 15..18 -> if (isDark) {
             IslamicTimeAtmosphere(
-                periodLabel = "هدوء الأصيل",
+                periodLabel = if (isEn) "Evening Peace" else "هدوء الأصيل",
                 primaryGlow = Color(0x36C79248),
                 secondaryGlow = Color(0x2E186666),
                 tertiaryGlow = Color(0x26A87654),
@@ -97,7 +102,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
             )
         } else {
             IslamicTimeAtmosphere(
-                periodLabel = "هدوء الأصيل",
+                periodLabel = if (isEn) "Evening Peace" else "هدوء الأصيل",
                 primaryGlow = Color(0x3CE0B979),
                 secondaryGlow = Color(0x2E9BC4B7),
                 tertiaryGlow = Color(0x28D4AE86),
@@ -108,7 +113,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
 
         else -> if (isDark) {
             IslamicTimeAtmosphere(
-                periodLabel = "سكون الليل",
+                periodLabel = if (isEn) "Night Stillness" else "سكون الليل",
                 primaryGlow = Color(0x38126368),
                 secondaryGlow = Color(0x2AD7AE5E),
                 tertiaryGlow = Color(0x2A1A3F59),
@@ -117,7 +122,7 @@ fun currentIslamicAtmosphere(isDark: Boolean, hour: Int = LocalTime.now().hour):
             )
         } else {
             IslamicTimeAtmosphere(
-                periodLabel = "سكون الليل",
+                periodLabel = if (isEn) "Night Stillness" else "سكون الليل",
                 primaryGlow = Color(0x328DBDB2),
                 secondaryGlow = Color(0x26C9A55A),
                 tertiaryGlow = Color(0x22AEBECC),

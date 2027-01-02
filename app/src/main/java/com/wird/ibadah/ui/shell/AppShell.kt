@@ -117,8 +117,13 @@ import com.wird.ibadah.ui.screens.SharesScreen
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.IslamicAmbientBackdrop
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
 import com.wird.ibadah.ui.theme.WirdTheme
 import com.wird.ibadah.ui.theme.currentIslamicAtmosphere
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.localizedDockLabel
+import com.wird.ibadah.ui.theme.localizedLabel
+import com.wird.ibadah.ui.theme.tr
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -133,8 +138,14 @@ private val PRIMARY_SWIPE_ROUTES = listOf(
 @Composable
 fun WirdAppRoot(viewModel: WirdViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lang = state.appState.preferences.language
+    val isEn = lang == "en"
+    val layoutDir = if (isEn) LayoutDirection.Ltr else LayoutDirection.Rtl
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides layoutDir,
+        LocalWirdLang provides lang
+    ) {
         WirdTheme(themePreference = state.appState.preferences.theme) {
             val colors = LocalWirdColors.current
             val scope = rememberCoroutineScope()
@@ -329,6 +340,7 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                     AnimatedContent(
                                         targetState = isPrimaryRoute,
                                         transitionSpec = {
+                                            val dirSign = if (isEn) 1 else -1
                                             if (targetState) {
                                                 // Returning to primary swipe deck
                                                 (fadeIn(tween(260)) + scaleIn(
@@ -337,7 +349,7 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                                         dampingRatio = Spring.DampingRatioLowBouncy,
                                                         stiffness = Spring.StiffnessMediumLow
                                                     )
-                                                )) togetherWith (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 6 })
+                                                )) togetherWith (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { dirSign * it / 6 })
                                             } else {
                                                 // Entering secondary section with crisp shared-axis push
                                                 (fadeIn(tween(260)) + slideInHorizontally(
@@ -345,7 +357,7 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                                         dampingRatio = Spring.DampingRatioLowBouncy,
                                                         stiffness = Spring.StiffnessMediumLow
                                                     )
-                                                ) { -it / 5 } + scaleIn(initialScale = 0.97f)) togetherWith
+                                                ) { dirSign * it / 5 } + scaleIn(initialScale = 0.97f)) togetherWith
                                                     (fadeOut(tween(180)) + scaleOut(targetScale = 0.95f))
                                             }
                                         },
@@ -373,7 +385,8 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                                             scaleX = scale
                                                             scaleY = scale
                                                             alpha = 1f - (0.28f * pageOffset)
-                                                            translationX = (pagerState.currentPage - page + pagerState.currentPageOffsetFraction) * 32f
+                                                            val parallaxSign = if (isEn) -1f else 1f
+                                                            translationX = parallaxSign * (pagerState.currentPage - page + pagerState.currentPageOffsetFraction) * 32f
                                                         }
                                                 ) {
                                                     when (PRIMARY_SWIPE_ROUTES[page]) {
@@ -389,13 +402,14 @@ fun WirdAppRoot(viewModel: WirdViewModel) {
                                             AnimatedContent(
                                                 targetState = state.currentRoute,
                                                 transitionSpec = {
+                                                    val dirSign = if (isEn) 1 else -1
                                                     (fadeIn(tween(240)) + slideInHorizontally(
                                                         animationSpec = spring(
                                                             dampingRatio = Spring.DampingRatioLowBouncy,
                                                             stiffness = Spring.StiffnessMediumLow
                                                         )
-                                                    ) { -it / 6 } + scaleIn(initialScale = 0.97f)) togetherWith
-                                                        (fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { it / 8 })
+                                                    ) { dirSign * it / 6 } + scaleIn(initialScale = 0.97f)) togetherWith
+                                                        (fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { -dirSign * it / 8 })
                                                 },
                                                 label = "secondary_route_transition"
                                             ) { route ->
@@ -547,7 +561,9 @@ private fun WirdGlassTopBar(
     onSettingsClick: () -> Unit
 ) {
     val colors = LocalWirdColors.current
-    val atmosphere = remember(colors.isDark) { currentIslamicAtmosphere(colors.isDark) }
+    val lang = LocalWirdLang.current
+    val isEn = lang == "en"
+    val atmosphere = remember(colors.isDark, lang) { currentIslamicAtmosphere(colors.isDark, lang = lang) }
 
     Box(
         modifier = Modifier
@@ -583,9 +599,11 @@ private fun WirdGlassTopBar(
                 ) {
                     Icon(
                         imageVector = IslamicIcons.ArrowForward,
-                        contentDescription = "رجوع",
+                        contentDescription = tr("رجوع", "Back"),
                         tint = colors.ink,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer { scaleX = if (isEn) -1f else 1f }
                     )
                 }
             } else {
@@ -620,7 +638,7 @@ private fun WirdGlassTopBar(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "و",
+                                text = tr("و", "W"),
                                 fontFamily = AmiriFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFFF6FBFA),
@@ -628,7 +646,7 @@ private fun WirdGlassTopBar(
                             )
                         }
                         Text(
-                            text = "وِرد",
+                            text = tr("وِرد", "Wird"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.ink
                         )
@@ -646,7 +664,7 @@ private fun WirdGlassTopBar(
                 ) {
                     IslamicStarMedallion(size = 9.dp, color = colors.gold, filled = true)
                     Text(
-                        text = "${atmosphere.periodLabel} · ${ArabicFormatting.todayHeaderLabel()}",
+                        text = "${atmosphere.periodLabel} · ${ArabicFormatting.todayHeaderLabel(lang)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.gold,
                         maxLines = 1,
@@ -654,7 +672,7 @@ private fun WirdGlassTopBar(
                     )
                 }
                 AnimatedContent(
-                    targetState = state.currentRoute.label,
+                    targetState = state.currentRoute.localizedLabel(isEn),
                     transitionSpec = {
                         (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
                             (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 3 })
@@ -692,7 +710,7 @@ private fun WirdGlassTopBar(
             ) {
                 Icon(
                     imageVector = if (state.currentRoute == WirdRoute.SETTINGS) IslamicIcons.RosetteGearFilled else IslamicIcons.RosetteGear,
-                    contentDescription = "الإعدادات",
+                    contentDescription = tr("الإعدادات", "Settings"),
                     tint = if (state.currentRoute == WirdRoute.SETTINGS) colors.accent else colors.ink,
                     modifier = Modifier.size(22.dp)
                 )
@@ -791,14 +809,14 @@ private fun WirdFloatingGlassDock(
             )
 
             // Continuous sliding Liquid Glass Lens synced to finger swipe!
+            val isEn = isEnglish()
             if (lensAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .graphicsLayer {
                             alpha = lensAlpha
-                            // RTL layout: x offset shifts leftwards from Start (right edge)
-                            translationX = -(activeSlotFraction * slotWidthPx)
+                            translationX = if (isEn) activeSlotFraction * slotWidthPx else -(activeSlotFraction * slotWidthPx)
                         }
                         .width(slotWidthDp)
                         .height(54.dp)
@@ -891,7 +909,7 @@ private fun WirdFloatingGlassDock(
                     ) {
                         Icon(
                             imageVector = IslamicIcons.RubElHizbGrid,
-                            contentDescription = "الأقسام",
+                            contentDescription = tr("الأقسام", "Sections"),
                             tint = Color(0xFFF6FBFA),
                             modifier = Modifier.size(23.dp)
                         )
@@ -936,6 +954,9 @@ private fun DockTabItem(
         ),
         label = "dock_icon_scale"
     )
+    val isEn = isEnglish()
+    val localized = route.localizedLabel(isEn)
+    val dockLabel = route.localizedDockLabel(isEn)
     Column(
         modifier = modifier
             .heightIn(min = 54.dp)
@@ -949,7 +970,7 @@ private fun DockTabItem(
     ) {
         Icon(
             imageVector = glyphIcon(route.glyph, filled = selected),
-            contentDescription = route.label,
+            contentDescription = localized,
             tint = fg,
             modifier = Modifier
                 .size(23.dp)
@@ -960,11 +981,7 @@ private fun DockTabItem(
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = when (route) {
-                WirdRoute.HOME -> "الرئيسية"
-                WirdRoute.PROFILE -> "بطاقتي"
-                else -> route.label
-            },
+            text = dockLabel,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
@@ -981,6 +998,7 @@ private fun WirdSidebar(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
 
     Surface(
         modifier = Modifier
@@ -1004,7 +1022,7 @@ private fun WirdSidebar(
             ) {
                 IslamicStarMedallion(size = 20.dp, color = colors.gold, strokeWidth = 1.4f)
                 Text(
-                    text = "وِرد · الأقسام",
+                    text = tr("وِرد · الأقسام", "Wird · Sections"),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.ink
                 )
@@ -1015,6 +1033,7 @@ private fun WirdSidebar(
             ) {
                 items(WirdRoute.enabledEntries) { route ->
                     val active = route == state.currentRoute
+                    val routeLabel = route.localizedLabel(isEn)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1032,13 +1051,13 @@ private fun WirdSidebar(
                         ) {
                             Icon(
                                 imageVector = glyphIcon(route.glyph, filled = active),
-                                contentDescription = route.label,
+                                contentDescription = routeLabel,
                                 tint = if (active) (if (colors.isDark) colors.accent else colors.accentDeep) else colors.ink.copy(alpha = 0.85f),
                                 modifier = Modifier.size(21.dp)
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = route.label,
+                                text = routeLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (active) colors.ink else colors.muted,
                                 maxLines = 1,

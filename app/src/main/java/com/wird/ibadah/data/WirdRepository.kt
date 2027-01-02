@@ -99,7 +99,9 @@ class WirdRepository(private val context: Context) {
         } else {
             cleanCategories
         }
+        val cleanLanguage = if (raw.language == "en") "en" else "ar"
         return raw.copy(
+            language = cleanLanguage,
             homeSections = if (cleanSections.isEmpty()) AppPreferences().homeSections else cleanSections,
             homeOrder = cleanOrder,
             notificationSettings = raw.notificationSettings.copy(categories = finalCategories)

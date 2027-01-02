@@ -43,6 +43,9 @@ import com.wird.ibadah.ui.components.WirdSectionBanner
 import com.wird.ibadah.ui.components.WirdSoftButton
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.tr
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +54,8 @@ fun IdeasScreen(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     var showAddDialog by remember { mutableStateOf(false) }
     val sortedNotes = remember(state.appState.ideaNotes) {
         state.appState.ideaNotes.sortedWith(compareByDescending<com.wird.ibadah.model.IdeaNote> { it.pinned }.thenByDescending { it.updatedAt })
@@ -66,14 +71,14 @@ fun IdeasScreen(
         item {
             WirdSectionBanner(
                 imageRes = R.drawable.section_ideas_calligraphy,
-                eyebrow = "تدوين وملاحظات",
-                title = "مسودة الأفكار",
-                subtitle = "مساحة حرة لالتقاط الأفكار والخواطر وتثبيت ما يهمك منها.",
+                eyebrow = tr("تدوين وملاحظات", "Notes & Thoughts"),
+                title = tr("مسودة الأفكار", "Ideas Scratchpad"),
+                subtitle = tr("مساحة حرة لالتقاط الأفكار والخواطر وتثبيت ما يهمك منها.", "A calm space to jot down ideas and pin what matters most."),
                 creditLabel = "Wikimedia Commons — Arabic Calligraphy",
                 creditUrl = "https://commons.wikimedia.org/wiki/Category:Arabic_calligraphy",
                 trailingAction = {
                     WirdAccentButton(
-                        text = "مسودة",
+                        text = tr("مسودة", "New note"),
                         icon = IslamicIcons.Plus,
                         onClick = { showAddDialog = true },
                         modifier = Modifier.testTag("ideas_add_button")
@@ -86,8 +91,8 @@ fun IdeasScreen(
             item {
                 WirdEmptyState(
                     icon = IslamicIcons.QalamScroll,
-                    title = "لا توجد مسودات بعد",
-                    subtitle = "اضغط على زر مسودة لتدوين أول فكرة."
+                    title = tr("لا توجد مسودات بعد", "No ideas yet"),
+                    subtitle = tr("اضغط على زر مسودة لتدوين أول فكرة.", "Tap New note to capture your first thought.")
                 )
             }
         } else {
@@ -115,8 +120,12 @@ fun IdeasScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (note.pinned) "مثبتة · ${ArabicFormatting.formatIsoDateShort(note.updatedAt)}"
-                                else ArabicFormatting.formatIsoDateShort(note.updatedAt),
+                                text = if (note.pinned) {
+                                    if (isEn) "Pinned · ${ArabicFormatting.formatIsoDateShort(note.updatedAt, lang)}"
+                                    else "مثبتة · ${ArabicFormatting.formatIsoDateShort(note.updatedAt, lang)}"
+                                } else {
+                                    ArabicFormatting.formatIsoDateShort(note.updatedAt, lang)
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (note.pinned) colors.gold else colors.muted
                             )
@@ -124,12 +133,12 @@ fun IdeasScreen(
                                 IconButton(onClick = { viewModel.togglePinNote(note.id) }) {
                                     Icon(
                                         IslamicIcons.Pin,
-                                        contentDescription = if (note.pinned) "إلغاء التثبيت" else "تثبيت",
+                                        contentDescription = if (note.pinned) tr("إلغاء التثبيت", "Unpin") else tr("تثبيت", "Pin"),
                                         tint = if (note.pinned) colors.gold else colors.muted
                                     )
                                 }
                                 IconButton(onClick = { viewModel.openContextMenu("note", note.id) }) {
-                                    Icon(IslamicIcons.MoreVert, contentDescription = "خيارات المسودة", tint = colors.muted)
+                                    Icon(IslamicIcons.MoreVert, contentDescription = tr("خيارات المسودة", "Note options"), tint = colors.muted)
                                 }
                             }
                         }
@@ -137,12 +146,12 @@ fun IdeasScreen(
                         WirdTextField(
                             value = note.title,
                             onValueChange = { viewModel.updateIdeaNote(note.id, title = it) },
-                            label = "عنوان الفكرة"
+                            label = tr("عنوان الفكرة", "Title")
                         )
                         WirdTextField(
                             value = note.body,
                             onValueChange = { viewModel.updateIdeaNote(note.id, body = it) },
-                            label = "التفاصيل",
+                            label = tr("التفاصيل", "Details"),
                             singleLine = false,
                             minLines = 3
                         )
@@ -151,7 +160,7 @@ fun IdeasScreen(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 note.attachments.forEach { att ->
                                     WirdFilterChip(
-                                        label = att.name.ifBlank { "مرفق" },
+                                        label = att.name.ifBlank { tr("مرفق", "Attachment") },
                                         selected = false,
                                         onClick = { viewModel.openSharedAttachment(att.id, att.mimeType) }
                                     )
@@ -179,23 +188,23 @@ fun IdeasScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("مسودة جديدة", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                    WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "العنوان", testTag = "idea_title_input")
-                    WirdTextField(value = body, onValueChange = { body = it }, label = "نص الفكرة", singleLine = false, minLines = 3, testTag = "idea_body_input")
+                    Text(tr("مسودة جديدة", "New Idea"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                    WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = tr("العنوان", "Title"), testTag = "idea_title_input")
+                    WirdTextField(value = body, onValueChange = { body = it }, label = tr("نص الفكرة", "Details"), singleLine = false, minLines = 3, testTag = "idea_body_input")
                     errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         WirdAccentButton(
-                            text = "حفظ",
+                            text = tr("حفظ", "Save"),
                             onClick = {
                                 if (title.isBlank()) {
-                                    errorMsg = "أدخل عنواناً للفكرة أولاً"
+                                    errorMsg = if (isEn) "Enter a title first" else "أدخل عنواناً للفكرة أولاً"
                                 } else if (viewModel.addIdeaNote(title, body)) {
                                     showAddDialog = false
                                 }
                             },
                             modifier = Modifier.weight(1f).testTag("idea_save_button")
                         )
-                        WirdSoftButton(text = "إلغاء", onClick = { showAddDialog = false })
+                        WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = { showAddDialog = false })
                     }
                 }
             }

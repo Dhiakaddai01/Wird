@@ -213,7 +213,13 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun copyToClipboard(label: String, text: String, feedback: String = "تم النسخ") {
+    private val currentLang: String
+        get() = _uiState.value.appState.preferences.language
+
+    private fun t(ar: String, en: String): String =
+        if (currentLang == "en") en else ar
+
+    fun copyToClipboard(label: String, text: String, feedback: String = t("تم النسخ", "Copied")) {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
         vibrate("tap")
@@ -226,11 +232,11 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        val chooser = Intent.createChooser(sendIntent, title.ifBlank { "مشاركة" }).apply {
+        val chooser = Intent.createChooser(sendIntent, title.ifBlank { t("مشاركة", "Share") }).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(chooser) }
-            .onFailure { showToast("تعذر فتح قائمة المشاركة.") }
+            .onFailure { showToast(t("تعذر فتح قائمة المشاركة.", "Could not open share menu.")) }
     }
 
     // ---- Navigation ----
@@ -365,10 +371,19 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         vibrate("favorite")
         val verse = ThematicVerses.findVerseByReference(_uiState.value.thematicGroups, reference)
             ?: _uiState.value.appState.quranFavorites.firstOrNull { it.id == reference }?.let {
-                QuranVerse(it.text, it.surah, it.surahNumber, it.ayah, it.category)
+                QuranVerse(
+                    text = it.text,
+                    surah = it.surah,
+                    surahNumber = it.surahNumber,
+                    ayah = it.ayah,
+                    category = it.category,
+                    textEn = it.textEn,
+                    surahEn = it.surahEn,
+                    categoryEn = it.categoryEn
+                )
             }
         if (verse == null) {
-            showToast("تعذر العثور على نص الآية.")
+            showToast(t("تعذر العثور على نص الآية.", "Could not find this verse."))
             return
         }
         val exists = _uiState.value.appState.quranFavorites.any { it.id == reference }
@@ -377,7 +392,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveQuranFavorites(updated)
         }
-        showToast(if (exists) "أُزيلت الآية من المفضلة." else "أُضيفت الآية إلى المفضلة.")
+        showToast(
+            if (exists) t("أُزيلت الآية من المفضلة.", "Removed verse from favorites.")
+            else t("أُضيفت الآية إلى المفضلة.", "Added verse to favorites.")
+        )
     }
 
     // ---- Dhikr ----
@@ -388,7 +406,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val item = list[idx]
         val goal = item.goal.coerceAtLeast(1)
         if (delta > 0 && item.count >= goal) {
-            showToast("اكتمل الهدف؛ أعد ضبط العداد من خياراته لبدء دورة جديدة.")
+            showToast(t("اكتمل الهدف؛ أعد ضبط العداد من خياراته لبدء دورة جديدة.", "Goal reached; reset the counter from its menu to start a new round."))
             return
         }
         val nextCount = (item.count + delta).coerceIn(0, goal)
@@ -427,7 +445,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     fun addOrEditDhikr(name: String, goal: Int, editId: String? = null) {
         val cleanName = name.trim()
         if (cleanName.isBlank() || goal < 1) {
-            showToast("أدخل اسم الذكر وهدفه")
+            showToast(t("أدخل اسم الذكر وهدفه", "Enter a dhikr name and goal"))
             return
         }
         val list = _uiState.value.appState.dhikrCounters.toMutableList()
@@ -484,7 +502,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Dua ----
     fun addOrEditDua(title: String, category: String, text: String, source: String, editId: String? = null) {
         if (title.isBlank() || category.isBlank() || text.isBlank() || source.isBlank()) {
-            showToast("أكمل جميع حقول الدعاء")
+            showToast(t("أكمل جميع حقول الدعاء", "Complete all dua fields"))
             return
         }
         val list = _uiState.value.appState.duaItems.toMutableList()
@@ -551,7 +569,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveDuaItems(updated)
         }
         val isNow = updated.firstOrNull { it.id == id }?.important == true
-        showToast(if (isNow) "بدأ تتبع هذا الدعاء." else "أُلغي تتبع هذا الدعاء.")
+        showToast(if (isNow) t("بدأ تتبع هذا الدعاء.", "Tracking started for this dua.") else t("أُلغي تتبع هذا الدعاء.", "Tracking stopped for this dua."))
     }
 
     fun markDuaRead(id: String) {
@@ -566,7 +584,8 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveDuaReadings(readings)
             repository.saveDuaItems(items)
         }
-        showToast("سُجّلت قراءة الدعاء في ${ArabicFormatting.formatIsoTime(now.toString())}.")
+        val time = ArabicFormatting.formatIsoTime(now.toString(), currentLang)
+        showToast(t("سُجّلت قراءة الدعاء في $time.", "Dua reading logged at $time."))
     }
 
     // ---- Challenges ----
@@ -582,7 +601,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank() || duration < 1) {
-            showToast("أدخل عنوان التحدي ومدته")
+            showToast(t("أدخل عنوان التحدي ومدته", "Enter a challenge title and duration"))
             return
         }
         val safeFreq = frequency.takeIf { it in ChallengeLogic.frequencyLabels } ?: "daily"
@@ -606,7 +625,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     startDate = ArabicFormatting.todayKey()
                 )
             )
-            showToast("أُضيف التحدي بنجاح.")
+            showToast(t("أُضيف التحدي بنجاح.", "Challenge added."))
         } else {
             val idx = list.indexOfFirst { it.id == editId }
             if (idx >= 0) {
@@ -620,7 +639,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     note = cleanNote,
                     startDate = list[idx].startDate.ifBlank { ArabicFormatting.todayKey() }
                 )
-                showToast("تم تحديث التحدي.")
+                showToast(t("تم تحديث التحدي.", "Challenge updated."))
             }
         }
         updateAppState { it.copy(challenges = list) }
@@ -628,20 +647,24 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addChallengeFromTemplate(template: ChallengeTemplate) {
-        val existing = _uiState.value.appState.challenges.any { it.title == template.title }
+        val localizedTitle = if (currentLang == "en") template.titleEn.ifBlank { template.title } else template.title
+        val localizedNote = if (currentLang == "en") template.noteEn.ifBlank { template.note } else template.note
+        val existing = _uiState.value.appState.challenges.any {
+            it.title == template.title || (template.titleEn.isNotBlank() && it.title == template.titleEn)
+        }
         if (existing) {
-            showToast("هذا التحدي مضاف مسبقاً.")
+            showToast(t("هذا التحدي مضاف مسبقاً.", "This challenge is already added."))
             return
         }
         vibrate("success")
         addOrEditChallenge(
-            title = template.title,
+            title = localizedTitle,
             duration = template.duration,
             frequency = template.frequency,
             category = template.category,
             targetPerPeriod = template.targetPerPeriod,
             scheduledDays = template.scheduledDays,
-            note = template.note
+            note = localizedNote
         )
     }
 
@@ -689,7 +712,10 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         updateAppState { it.copy(challenges = list) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveChallenges(list) }
-        showToast(if (marked) "سُجّل اليوم كراحة/عذر دون كسر السلسلة." else "أُلغي يوم الراحة.")
+        showToast(
+            if (marked) t("سُجّل اليوم كراحة/عذر دون كسر السلسلة.", "Marked as a rest/excuse day without breaking your streak.")
+            else t("أُلغي يوم الراحة.", "Rest day removed.")
+        )
     }
 
     fun undoChallengeToday(id: String) {
@@ -761,7 +787,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Ideas ----
     fun addIdeaNote(title: String, body: String): Boolean {
         if (title.isBlank()) {
-            showToast("أدخل عنواناً للفكرة")
+            showToast(t("أدخل عنواناً للفكرة", "Enter a title for the idea"))
             return false
         }
         val note = IdeaNote(
@@ -857,9 +883,9 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     updateAppState { it.copy(shares = updated) }
                     WirdSyncBus.notifySharesChanged()
                     vibrate("success")
-                    showToast("تم حفظ المشاركة في مشاركاتي فوراً.")
+                    showToast(t("تم حفظ المشاركة في مشاركاتي فوراً.", "Saved immediately to My Shares."))
                 }.onFailure { err ->
-                    showToast(err.message ?: "تعذر استلام المشاركة.")
+                    showToast(err.message ?: t("تعذر استلام المشاركة.", "Could not receive shared item."))
                 }
             }
         }
@@ -869,7 +895,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val cleanText = rawText.trim()
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank() && cleanText.isBlank()) {
-            showToast("أدخل نصاً أو رابطاً للحفظ.")
+            showToast(t("أدخل نصاً أو رابطاً للحفظ.", "Enter text or a link to save."))
             return false
         }
         val detectedUrl = Regex("""https?://[^\s<>"']+""").find(cleanText)?.value
@@ -877,7 +903,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val share = ShareItem(
             id = "share-${UUID.randomUUID().toString().replace("-", "").take(12)}",
             title = cleanTitle.ifBlank {
-                cleanText.lines().firstOrNull { it.isNotBlank() }?.take(120) ?: "مشاركة محفوظة"
+                cleanText.lines().firstOrNull { it.isNotBlank() }?.take(120) ?: t("مشاركة محفوظة", "Saved Share")
             },
             text = cleanText,
             url = detectedUrl,
@@ -899,7 +925,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 WirdSyncBus.notifySharesChanged()
             }
             vibrate("success")
-            showToast("تمت إضافة المشاركة إلى مشاركاتي.")
+            showToast(t("تمت إضافة المشاركة إلى مشاركاتي.", "Added to My Shares."))
         }
         return true
     }
@@ -915,19 +941,19 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 updateAppState { it.copy(shares = remaining) }
                 WirdSyncBus.notifySharesChanged()
             }
-            showToast("حُذفت المشاركة ومرفقاتها.")
+            showToast(t("حُذفت المشاركة ومرفقاتها.", "Share and attachments deleted."))
         }
     }
 
     fun openSharedAttachment(attachmentId: String, mimeType: String) {
-        val file = repository.sharedMediaFile(attachmentId) ?: return showToast("الملف غير موجود")
-        if (!file.exists()) return showToast("الملف غير موجود")
+        val file = repository.sharedMediaFile(attachmentId) ?: return showToast(t("الملف غير موجود", "File not found"))
+        if (!file.exists()) return showToast(t("الملف غير موجود", "File not found"))
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType.ifBlank { "*/*" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(viewIntent) }.onFailure { showToast("لا يوجد تطبيق لفتح هذا النوع من الملفات") }
+        runCatching { context.startActivity(viewIntent) }.onFailure { showToast(t("لا يوجد تطبيق لفتح هذا النوع من الملفات", "No app found to open this file type")) }
     }
 
     fun saveShareToSection(
@@ -936,8 +962,12 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         fields: Map<String, String>
     ) {
         val share = _uiState.value.appState.shares.firstOrNull { it.id == shareId }
-            ?: return showToast("تعذر العثور على المشاركة.")
-        val destLabels = mapOf("ideas" to "مسودة الأفكار", "dua" to "الأدعية", "dhikr" to "المسبحة")
+            ?: return showToast(t("تعذر العثور على المشاركة.", "Could not find this share."))
+        val destLabels = if (currentLang == "en") {
+            mapOf("ideas" to "Ideas", "dua" to "Duas", "dhikr" to "Tasbih")
+        } else {
+            mapOf("ideas" to "مسودة الأفكار", "dua" to "الأدعية", "dhikr" to "المسبحة")
+        }
 
         val prevDest = share.savedTo
         if (prevDest != destination && prevDest in destLabels) {
@@ -958,14 +988,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                     WirdSyncBus.notifySharesChanged()
                 }
             }
-            showToast("ستبقى المشاركة في قسم مشاركاتي فقط.")
+            showToast(t("ستبقى المشاركة في قسم مشاركاتي فقط.", "Share will stay in My Shares only."))
             return
         }
 
         when (destination) {
             "ideas" -> {
                 val title = fields["title"]?.trim().orEmpty()
-                if (title.isBlank()) return showToast("أدخل عنوان المسودة.")
+                if (title.isBlank()) return showToast(t("أدخل عنوان المسودة.", "Enter a draft title."))
                 val notes = _uiState.value.appState.ideaNotes.toMutableList()
                 val existingIdx = notes.indexOfFirst { it.sourceShareId == shareId }
                 val entry = IdeaNote(
@@ -985,7 +1015,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 val cat = fields["category"]?.trim().orEmpty()
                 val text = fields["text"]?.trim().orEmpty()
                 val src = fields["source"]?.trim().orEmpty()
-                if (title.isBlank() || cat.isBlank() || text.isBlank() || src.isBlank()) return showToast("أكمل حقول الدعاء قبل الحفظ.")
+                if (title.isBlank() || cat.isBlank() || text.isBlank() || src.isBlank()) return showToast(t("أكمل حقول الدعاء قبل الحفظ.", "Complete all dua fields before saving."))
                 val items = _uiState.value.appState.duaItems.toMutableList()
                 val existingIdx = items.indexOfFirst { it.sourceShareId == shareId }
                 val entry = DuaItem(
@@ -999,7 +1029,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             "dhikr" -> {
                 val name = fields["name"]?.trim().orEmpty()
                 val goal = fields["goal"]?.toIntOrNull() ?: 0
-                if (name.isBlank() || goal < 1) return showToast("أدخل اسم الذكر وهدفًا صحيحًا.")
+                if (name.isBlank() || goal < 1) return showToast(t("أدخل اسم الذكر وهدفًا صحيحًا.", "Enter a valid dhikr name and goal."))
                 val counters = _uiState.value.appState.dhikrCounters.toMutableList()
                 val existingIdx = counters.indexOfFirst { it.sourceShareId == shareId }
                 val old = counters.getOrNull(existingIdx)
@@ -1027,7 +1057,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 WirdSyncBus.notifySharesChanged()
             }
         }
-        showToast("حُفظت نسخة في ${destLabels[destination]}.")
+        showToast(t("حُفظت نسخة في ${destLabels[destination]}.", "Saved a copy to ${destLabels[destination]}."))
     }
 
     private fun removeCopyFromSection(shareId: String, section: String) {
@@ -1082,20 +1112,20 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val updated = set.toList()
         updateAppState { it.copy(hadithFavorites = updated) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveHadithFavorites(updated) }
-        showToast(if (added) "حُفظ الحديث في المفضلة." else "أُزيل الحديث من المفضلة.")
+        showToast(if (added) t("حُفظ الحديث في المفضلة.", "Hadith saved to favorites.") else t("أُزيل الحديث من المفضلة.", "Hadith removed from favorites."))
     }
 
     fun addCustomHadith(text: String, narrator: String, category: String, sourcesText: String, grade: String): Boolean {
         val cleanText = text.trim()
         if (cleanText.isBlank()) {
-            showToast("أدخل نص الحديث.")
+            showToast(t("أدخل نص الحديث.", "Enter the hadith text."))
             return false
         }
         val normalizedNew = ArabicFormatting.stripArabicDiacritics(cleanText)
         val bundled = _uiState.value.hadithCatalog.categories.flatMap { it.hadiths }
         val custom = _uiState.value.appState.hadithsCustom
         if ((bundled + custom).any { ArabicFormatting.stripArabicDiacritics(it.text) == normalizedNew }) {
-            showToast("هذا الحديث مضاف مسبقًا في مجموعة الأحاديث.")
+            showToast(t("هذا الحديث مضاف مسبقًا في مجموعة الأحاديث.", "This hadith already exists in the collection."))
             return false
         }
         val parsedSources = sourcesText.lines().mapNotNull { line ->
@@ -1108,7 +1138,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         val newItem = HadithItem(
             id = "hadith-${UUID.randomUUID().toString().take(8)}",
-            category = category.trim().ifBlank { "الأحاديث المضافة" },
+            category = category.trim().ifBlank { t("الأحاديث المضافة", "Added Hadiths") },
             text = cleanText,
             narrator = narrator.trim(),
             sources = parsedSources,
@@ -1118,14 +1148,14 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         val next = listOf(newItem) + custom
         updateAppState { it.copy(hadithsCustom = next) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveHadithsCustom(next) }
-        showToast("تم حفظ الحديث على هذا الجهاز.")
+        showToast(t("تم حفظ الحديث على هذا الجهاز.", "Hadith saved on this device."))
         return true
     }
 
     fun editCustomHadith(id: String, text: String, narrator: String, category: String, sourcesText: String, grade: String): Boolean {
         val cleanText = text.trim()
         if (cleanText.isBlank()) {
-            showToast("أدخل نص الحديث.")
+            showToast(t("أدخل نص الحديث.", "Enter the hadith text."))
             return false
         }
         val parsedSources = sourcesText.lines().mapNotNull { line ->
@@ -1138,7 +1168,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         val next = _uiState.value.appState.hadithsCustom.map { item ->
             if (item.id == id) item.copy(
-                category = category.trim().ifBlank { "الأحاديث المضافة" },
+                category = category.trim().ifBlank { t("الأحاديث المضافة", "Added Hadiths") },
                 text = cleanText,
                 narrator = narrator.trim(),
                 sources = parsedSources,
@@ -1147,7 +1177,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         }
         updateAppState { it.copy(hadithsCustom = next) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveHadithsCustom(next) }
-        showToast("تم تحديث الحديث.")
+        showToast(t("تم تحديث الحديث.", "Hadith updated."))
         return true
     }
 
@@ -1159,11 +1189,11 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveHadithsCustom(next)
             repository.saveHadithFavorites(nextFavs)
         }
-        showToast("تم حذف الحديث.")
+        showToast(t("تم حذف الحديث.", "Hadith deleted."))
     }
 
     // ---- Profile ----
-    fun saveProfile(updated: UserProfile, toast: String? = "تم حفظ بطاقة التعريف.") {
+    fun saveProfile(updated: UserProfile, toast: String? = t("تم حفظ بطاقة التعريف.", "Profile card saved.")) {
         vibrate("success")
         updateAppState { it.copy(profile = updated) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveProfile(updated) }
@@ -1188,27 +1218,27 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 }.getOrNull()
             }
             if (encoded.isNullOrBlank()) {
-                showToast("تعذرت معالجة الصورة المختارة.")
+                showToast(t("تعذرت معالجة الصورة المختارة.", "Could not process selected photo."))
             } else {
                 val next = _uiState.value.appState.profile.copy(photo = encoded)
-                saveProfile(next, toast = "تم تحديث الصورة الشخصية")
+                saveProfile(next, toast = t("تم تحديث الصورة الشخصية", "Profile photo updated"))
             }
         }
     }
 
     fun removeProfilePhoto() {
         val next = _uiState.value.appState.profile.copy(photo = "")
-        saveProfile(next, toast = "تمت إزالة الصورة الشخصية")
+        saveProfile(next, toast = t("تمت إزالة الصورة الشخصية", "Profile photo removed"))
     }
 
     // ---- Reminders ----
     fun openReminderDialog(kind: String, itemId: String) {
-        var title = "تذكير"
-        var body = "لديك تذكير جديد."
+        var title = t("تذكير", "Reminder")
+        var body = t("لديك تذكير جديد.", "You have a new reminder.")
         when (kind) {
             "dhikr" -> _uiState.value.appState.dhikrCounters.firstOrNull { it.id == itemId }?.let {
                 title = it.name
-                body = "ذكر محفوظ: ${it.name}."
+                body = t("ذكر محفوظ: ${it.name}.", "Saved dhikr: ${it.name}.")
             }
             "dua" -> _uiState.value.appState.duaItems.firstOrNull { it.id == itemId }?.let {
                 title = it.title
@@ -1230,7 +1260,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
                 val parsed = runCatching { LocalTime.parse(clean, DateTimeFormatter.ofPattern("H:mm")) }.getOrNull()
                     ?: runCatching { LocalTime.parse(clean) }.getOrNull()
                 if (parsed == null) {
-                    showToast("أدخل الوقت بصيغة صحيحة مثل 08:30 أو 20:00.")
+                    showToast(t("أدخل الوقت بصيغة صحيحة مثل 08:30 أو 20:00.", "Enter a valid time like 08:30 or 20:00."))
                     return
                 }
                 var dt = LocalDateTime.of(LocalDate.now(), parsed)
@@ -1263,7 +1293,7 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
             ReminderScheduler.scheduleReminder(context, reminder)
         }
         dismissReminderDialog()
-        showToast(if (mode == "now") "أُرسل التذكير." else "تم حفظ وتفعيل التذكير.")
+        showToast(if (mode == "now") t("أُرسل التذكير.", "Reminder sent.") else t("تم حفظ وتفعيل التذكير.", "Reminder saved and enabled."))
     }
 
     fun disableItemReminder(kind: String, itemId: String) {
@@ -1273,17 +1303,17 @@ class WirdViewModel(application: Application) : AndroidViewModel(application) {
         updateAppState { it.copy(reminders = updated) }
         viewModelScope.launch(Dispatchers.IO) { repository.saveReminders(updated) }
         dismissReminderDialog()
-        showToast("تم إيقاف التذكير")
+        showToast(t("تم إيقاف التذكير", "Reminder turned off"))
     }
 
     fun sendTestNotification() {
         val ok = NotificationHelper.showNotification(
             context,
-            "تجربة إشعارات وِرد",
-            "تصل التذكيرات الآن مباشرة إلى إشعارات الهاتف.",
+            t("تجربة إشعارات وِرد", "Wird Test Notification"),
+            t("تصل التذكيرات الآن مباشرة إلى إشعارات الهاتف.", "Reminders are delivered directly to your device."),
             "settings"
         )
-        showToast(if (ok) "أُرسل الإشعار التجريبي." else "اسمح بإشعارات النظام أولًا من الإعدادات.")
+        showToast(if (ok) t("أُرسل الإشعار التجريبي.", "Test notification sent.") else t("اسمح بإشعارات النظام أولًا من الإعدادات.", "Enable system notifications first in Settings."))
     }
 
     // ---- Settings & Preferences ----

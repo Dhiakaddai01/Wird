@@ -69,7 +69,10 @@ import com.wird.ibadah.ui.components.WirdSoftButton
 import com.wird.ibadah.ui.components.liquidSpringPress
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
 import com.wird.ibadah.ui.theme.drawRubElHizb
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.tr
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -81,6 +84,8 @@ fun DhikrScreen(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedCounterId by remember { mutableStateOf<String?>(null) }
     val counters = state.appState.dhikrCounters
@@ -113,18 +118,18 @@ fun DhikrScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     CompactDhikrStatPill(
-                        label = "اليوم",
-                        value = ArabicFormatting.number(todayTotal),
+                        label = tr("اليوم", "Today"),
+                        value = ArabicFormatting.number(todayTotal, lang),
                         highlightGold = false
                     )
                     CompactDhikrStatPill(
-                        label = "الإجمالي",
-                        value = ArabicFormatting.number(allTotal),
+                        label = tr("الإجمالي", "Total"),
+                        value = ArabicFormatting.number(allTotal, lang),
                         highlightGold = true
                     )
                 }
                 WirdAccentButton(
-                    text = "إضافة",
+                    text = tr("إضافة", "Add"),
                     icon = IslamicIcons.Plus,
                     onClick = { showAddDialog = true },
                     modifier = Modifier.testTag("dhikr_add_button")
@@ -157,8 +162,8 @@ fun DhikrScreen(
             ) {
                 WirdEmptyState(
                     icon = IslamicIcons.TasbihBeads,
-                    title = "لا توجد أذكار بعد",
-                    subtitle = "أضف أول تسبيح لمتابعة وردك اليومي."
+                    title = tr("لا توجد أذكار بعد", "No dhikr counters yet"),
+                    subtitle = tr("أضف أول تسبيح لمتابعة وردك اليومي.", "Add your first tasbih counter to track your daily remembrance.")
                 )
             }
         } else {
@@ -237,7 +242,11 @@ fun DhikrScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "الإجمالي: ${ArabicFormatting.number(counter.total)} · الهدف: ${ArabicFormatting.number(goal)}",
+                                            text = if (isEn) {
+                                                "Total: ${ArabicFormatting.number(counter.total, lang)} · Goal: ${ArabicFormatting.number(goal, lang)}"
+                                            } else {
+                                                "الإجمالي: ${ArabicFormatting.number(counter.total, lang)} · الهدف: ${ArabicFormatting.number(goal, lang)}"
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.muted
                                         )
@@ -247,12 +256,12 @@ fun DhikrScreen(
                                     IconButton(onClick = { viewModel.openReminderDialog("dhikr", counter.id) }) {
                                         Icon(
                                             IslamicIcons.DomeBell,
-                                            contentDescription = "تذكير",
+                                            contentDescription = tr("تذكير", "Reminder"),
                                             tint = if (hasReminder) colors.gold else colors.muted
                                         )
                                     }
                                     IconButton(onClick = { viewModel.openContextMenu("counter", counter.id) }) {
-                                        Icon(IslamicIcons.MoreVert, contentDescription = "خيارات الذكر", tint = colors.muted)
+                                        Icon(IslamicIcons.MoreVert, contentDescription = tr("خيارات الذكر", "Dhikr options"), tint = colors.muted)
                                     }
                                 }
                             }
@@ -263,7 +272,7 @@ fun DhikrScreen(
                                 verticalAlignment = Alignment.Bottom
                             ) {
                                 WirdAnimatedCounterText(
-                                    text = "${ArabicFormatting.number(counter.count)} / ${ArabicFormatting.number(goal)}",
+                                    text = "${ArabicFormatting.number(counter.count, lang)} / ${ArabicFormatting.number(goal, lang)}",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = if (done) colors.gold else (if (colors.isDark) colors.accent else colors.accentDeep)
                                 )
@@ -273,7 +282,7 @@ fun DhikrScreen(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         IslamicStarMedallion(size = 11.dp, color = colors.gold, filled = true)
-                                        Text("اكتمل الهدف", style = MaterialTheme.typography.labelMedium, color = colors.gold)
+                                        Text(tr("اكتمل الهدف", "Goal complete"), style = MaterialTheme.typography.labelMedium, color = colors.gold)
                                     }
                                 }
                             }
@@ -288,7 +297,7 @@ fun DhikrScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 WirdAccentButton(
-                                    text = if (done) "مكتمل" else "+١ تسبيح",
+                                    text = if (done) tr("مكتمل", "Completed") else tr("+١ تسبيح", "+1 Tasbih"),
                                     enabled = !done,
                                     onClick = {
                                         selectedCounterId = counter.id
@@ -299,7 +308,7 @@ fun DhikrScreen(
                                         .testTag("dhikr_plus_${counter.id}")
                                 )
                                 WirdSoftButton(
-                                    text = "تراجع",
+                                    text = tr("تراجع", "Undo"),
                                     icon = IslamicIcons.Undo,
                                     enabled = counter.count > 0,
                                     onClick = { viewModel.changeDhikrCount(counter.id, -1) }
@@ -361,6 +370,8 @@ private fun InteractiveTasbihMedallion(
     onTap: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     val goal = counter.goal.coerceAtLeast(1)
     val done = counter.count >= goal
     val targetProgress = (counter.count.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
@@ -496,12 +507,12 @@ private fun InteractiveTasbihMedallion(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     WirdAnimatedCounterText(
-                        text = ArabicFormatting.number(counter.count),
+                        text = ArabicFormatting.number(counter.count, lang),
                         style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = if (done) colors.gold else colors.ink
                     )
                     Text(
-                        text = if (done) "تقبل الله" else "من ${ArabicFormatting.number(goal)}",
+                        text = if (done) tr("تقبل الله", "Well done") else if (isEn) "of ${ArabicFormatting.number(goal, lang)}" else "من ${ArabicFormatting.number(goal, lang)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (done) colors.gold else colors.muted
                     )
@@ -513,7 +524,7 @@ private fun InteractiveTasbihMedallion(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = if (done) "اكتمل الورد" else "الذكر النشط",
+                    text = if (done) tr("اكتمل الورد", "Goal reached") else tr("الذكر النشط", "Active dhikr"),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (done) colors.gold else colors.accent
                 )
@@ -526,7 +537,7 @@ private fun InteractiveTasbihMedallion(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (done) "اضغط بطاقة أخرى للمتابعة" else "اضغط الدائرة أو البطاقات أدناه",
+                    text = if (done) tr("اضغط بطاقة أخرى للمتابعة", "Tap another card to continue") else tr("اضغط الدائرة أو البطاقات أدناه", "Tap the orb or cards below"),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                     textAlign = TextAlign.Start

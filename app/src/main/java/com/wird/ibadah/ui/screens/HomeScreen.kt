@@ -50,12 +50,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wird.ibadah.R
 import com.wird.ibadah.WirdUiState
 import com.wird.ibadah.WirdViewModel
@@ -74,7 +77,11 @@ import com.wird.ibadah.ui.components.glyphIcon
 import com.wird.ibadah.ui.components.liquidSpringPress
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
 import com.wird.ibadah.ui.theme.drawRubElHizb
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.localizedLabel
+import com.wird.ibadah.ui.theme.tr
 
 @Composable
 fun HomeScreen(
@@ -82,6 +89,8 @@ fun HomeScreen(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     val context = LocalContext.current
     val verse = state.featuredVerse
     val verseId = "${verse.surah}:${verse.ayah}"
@@ -141,7 +150,7 @@ fun HomeScreen(
             ) {
                 Image(
                     painter = painterResource(R.drawable.shah_mosque),
-                    contentDescription = "آية اليوم",
+                    contentDescription = tr("آية اليوم", "Verse of the Day"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 )
@@ -195,7 +204,7 @@ fun HomeScreen(
                             ) {
                                 IslamicStarMedallion(size = 11.dp, color = Color(0xFFEAC87C), filled = true)
                                 Text(
-                                    text = ArabicFormatting.hijriTodayLabel(),
+                                    text = ArabicFormatting.hijriTodayLabel(lang),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color(0xFFF3D999)
                                 )
@@ -215,7 +224,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = if (isFav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
-                                    contentDescription = if (isFav) "إزالة من المفضلة" else "إضافة إلى المفضلة",
+                                    contentDescription = if (isFav) tr("إزالة من المفضلة", "Remove from favorites") else tr("إضافة إلى المفضلة", "Add to favorites"),
                                     tint = if (isFav) Color(0xFFE49D8B) else Color(0xFFEEF6F7),
                                     modifier = Modifier.size(21.dp)
                                 )
@@ -233,7 +242,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = IslamicIcons.Refresh,
-                                    contentDescription = "آية أخرى",
+                                    contentDescription = tr("آية أخرى", "Another verse"),
                                     tint = Color(0xFF8ED9C1),
                                     modifier = Modifier.size(21.dp)
                                 )
@@ -261,8 +270,25 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color(0xFFF6FBFA)
                             )
+                            if (isEn && v.textEn.isNotBlank()) {
+                                Text(
+                                    text = "“${v.textEn}”",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        lineHeight = 22.sp,
+                                        fontStyle = FontStyle.Italic
+                                    ),
+                                    color = Color(0xFFE3F0F0)
+                                )
+                            }
+                            val surahDisplay = if (isEn && v.surahEn.isNotBlank()) v.surahEn else v.surah
+                            val categoryDisplay = if (isEn && v.categoryEn.isNotBlank()) v.categoryEn else v.category
+                            val refLabel = if (isEn) {
+                                "Surah $surahDisplay · Ayah ${ArabicFormatting.number(v.ayah, lang)}${if (categoryDisplay.isNotBlank()) " · $categoryDisplay" else ""}"
+                            } else {
+                                "سورة $surahDisplay · آية ${ArabicFormatting.number(v.ayah, lang)}${if (categoryDisplay.isNotBlank()) " · $categoryDisplay" else ""}"
+                            }
                             Text(
-                                text = "سورة ${v.surah} · آية ${ArabicFormatting.number(v.ayah)}${if (v.category.isNotBlank()) " · ${v.category}" else ""}",
+                                text = refLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color(0xFF8ED9C1)
                             )
@@ -270,7 +296,7 @@ fun HomeScreen(
                     }
 
                     Text(
-                        text = "الصورة: Shah Mosque, Isfahan — Wikimedia Commons",
+                        text = tr("الصورة: Shah Mosque, Isfahan — Wikimedia Commons", "Photo: Shah Mosque, Isfahan — Wikimedia Commons"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFB5CCCE),
                         modifier = Modifier
@@ -323,10 +349,18 @@ fun HomeScreen(
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("آيات القرآن حسب الموضوع", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                            Text(
+                                tr("آيات القرآن حسب الموضوع", "Quran Verses by Topic"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.ink
+                            )
                             val count = state.thematicGroups.sumOf { it.verses.size }
                             Text(
-                                text = "${ArabicFormatting.number(state.thematicGroups.size)} موضوعاً · ${ArabicFormatting.number(count)} آية",
+                                text = if (isEn) {
+                                    "${ArabicFormatting.number(state.thematicGroups.size, lang)} topics · ${ArabicFormatting.number(count, lang)} verses"
+                                } else {
+                                    "${ArabicFormatting.number(state.thematicGroups.size, lang)} موضوعاً · ${ArabicFormatting.number(count, lang)} آية"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.muted
                             )
@@ -334,7 +368,7 @@ fun HomeScreen(
                     }
                     Icon(
                         imageVector = if (libraryExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
-                        contentDescription = if (libraryExpanded) "طي المكتبة" else "عرض المكتبة",
+                        contentDescription = if (libraryExpanded) tr("طي المكتبة", "Collapse library") else tr("عرض المكتبة", "Expand library"),
                         tint = colors.ink.copy(alpha = 0.85f)
                     )
                 }
@@ -375,14 +409,15 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
+                                val groupLabel = if (isEn && group.categoryEn.isNotBlank()) group.categoryEn else group.category
                                 Icon(
                                     imageVector = glyphIcon(group.glyph),
-                                    contentDescription = group.category,
+                                    contentDescription = groupLabel,
                                     tint = colors.gold,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = group.category,
+                                    text = groupLabel,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.ink,
                                     maxLines = 1,
@@ -390,14 +425,14 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Text(
-                                    text = "(${ArabicFormatting.number(group.verses.size)})",
+                                    text = "(${ArabicFormatting.number(group.verses.size, lang)})",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.muted
                                 )
                             }
                             Icon(
                                 imageVector = if (catExpanded) IslamicIcons.ChevronUp else IslamicIcons.ChevronDown,
-                                contentDescription = group.category,
+                                contentDescription = if (isEn && group.categoryEn.isNotBlank()) group.categoryEn else group.category,
                                 tint = colors.muted
                             )
                         }
@@ -435,8 +470,20 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = colors.ink
                                     )
+                                    if (isEn && v.textEn.isNotBlank()) {
+                                        Text(
+                                            text = v.textEn,
+                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                            color = colors.ink.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                    val surahName = if (isEn && v.surahEn.isNotBlank()) v.surahEn else v.surah
                                     Text(
-                                        text = "سورة ${v.surah} · آية ${ArabicFormatting.number(v.ayah)}",
+                                        text = if (isEn) {
+                                            "Surah $surahName · Ayah ${ArabicFormatting.number(v.ayah, lang)}"
+                                        } else {
+                                            "سورة $surahName · آية ${ArabicFormatting.number(v.ayah, lang)}"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (colors.isDark) colors.accent else colors.accentDeep
                                     )
@@ -444,7 +491,7 @@ fun HomeScreen(
                                 IconButton(onClick = { viewModel.toggleVerseFavorite(ref) }) {
                                     Icon(
                                         imageVector = if (fav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
-                                        contentDescription = "تبديل المفضلة",
+                                        contentDescription = tr("تبديل المفضلة", "Toggle favorite"),
                                         tint = if (fav) colors.danger else colors.muted
                                     )
                                 }
@@ -462,8 +509,13 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 WirdStatTile(
-                    value = ArabicFormatting.number(totalDhikr),
-                    label = if (todayDhikr > 0) "تسبيحات محفوظة · اليوم ${ArabicFormatting.number(todayDhikr)}" else "مجموع التسبيحات المحفوظة",
+                    value = ArabicFormatting.number(totalDhikr, lang),
+                    label = if (todayDhikr > 0) {
+                        if (isEn) "Saved tasbih · Today ${ArabicFormatting.number(todayDhikr, lang)}"
+                        else "تسبيحات محفوظة · اليوم ${ArabicFormatting.number(todayDhikr, lang)}"
+                    } else {
+                        tr("مجموع التسبيحات المحفوظة", "Total saved tasbih")
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .liquidSpringPress(0.955f)
@@ -472,8 +524,8 @@ fun HomeScreen(
                 )
                 if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) {
                     WirdStatTile(
-                        value = "${ArabicFormatting.number(earnedCount)} / ${ArabicFormatting.number(totalAchievementsCount)}",
-                        label = "إنجازات مسيرتك في وِرد",
+                        value = "${ArabicFormatting.number(earnedCount, lang)} / ${ArabicFormatting.number(totalAchievementsCount, lang)}",
+                        label = tr("إنجازات مسيرتك في وِرد", "Your Wird achievements"),
                         highlightGold = true,
                         modifier = Modifier
                             .weight(1f)
@@ -483,8 +535,8 @@ fun HomeScreen(
                     )
                 } else {
                     WirdStatTile(
-                        value = ArabicFormatting.number(activeChallengesCount),
-                        label = "تحديات نشطة الآن",
+                        value = ArabicFormatting.number(activeChallengesCount, lang),
+                        label = tr("تحديات نشطة الآن", "Active challenges now"),
                         highlightGold = true,
                         modifier = Modifier
                             .weight(1f)
@@ -512,10 +564,10 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IslamicStarMedallion(size = 13.dp, color = colors.gold, filled = true)
-                    Text("أقسامك السريعة", style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                    Text(tr("أقسامك السريعة", "Quick Sections"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
                 }
                 WirdSoftButton(
-                    text = "تخصيص",
+                    text = tr("تخصيص", "Customize"),
                     onClick = { viewModel.navigate(WirdRoute.SETTINGS) }
                 )
             }
@@ -526,7 +578,7 @@ fun HomeScreen(
             val route = orderedRoutes[index]
             HomeShortcutCard(
                 route = route,
-                subtitle = homeRouteSummary(route, state),
+                subtitle = homeRouteSummary(route, state, lang),
                 onClick = { viewModel.navigate(route) }
             )
         }
@@ -540,6 +592,7 @@ private fun HomeShortcutCard(
     onClick: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
     val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = Modifier
@@ -579,43 +632,63 @@ private fun HomeShortcutCard(
             ) {
                 Icon(
                     imageVector = glyphIcon(route.glyph, filled = false),
-                    contentDescription = route.label,
+                    contentDescription = route.localizedLabel(isEn),
                     tint = colors.ink.copy(alpha = 0.9f),
                     modifier = Modifier.size(22.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(route.label, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                Text(route.localizedLabel(isEn), style = MaterialTheme.typography.titleMedium, color = colors.ink)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(
                 imageVector = IslamicIcons.ChevronLeft,
                 contentDescription = null,
                 tint = colors.gold.copy(alpha = 0.72f),
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { scaleX = if (isEn) -1f else 1f }
             )
         }
     }
 }
 
-private fun homeRouteSummary(route: WirdRoute, state: WirdUiState): String {
+private fun homeRouteSummary(route: WirdRoute, state: WirdUiState, lang: String): String {
+    val isEn = lang == "en"
     val app = state.appState
     val today = ArabicFormatting.todayKey()
     return when (route) {
         WirdRoute.DAILY_PLAN -> {
             val s = DailyPlanLogic.summarizeDailyPlan(app.dailyPlan, today)
-            "${ArabicFormatting.number(s.done)} من ${ArabicFormatting.number(s.total)} مهام اليوم"
+            if (isEn) "${ArabicFormatting.number(s.done, lang)} of ${ArabicFormatting.number(s.total, lang)} tasks today"
+            else "${ArabicFormatting.number(s.done, lang)} من ${ArabicFormatting.number(s.total, lang)} مهام اليوم"
         }
-        WirdRoute.DHIKR -> "${ArabicFormatting.number(app.dhikrCounters.size)} عدادات ذكر"
-        WirdRoute.DUA -> "${ArabicFormatting.number(app.duaItems.size)} دعاء مأثور"
-        WirdRoute.CHALLENGES -> "${ArabicFormatting.number(app.challenges.count { !it.paused })} تحديات نشطة"
-        WirdRoute.ACHIEVEMENTS -> if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) "${ArabicFormatting.number(AchievementEngine.generateAchievements(app).count { it.done })} إنجازات محققة" else route.label
-        WirdRoute.QURAN_FAVORITES -> "${ArabicFormatting.number(app.quranFavorites.size)} آيات محفوظة"
-        WirdRoute.IDEAS -> "${ArabicFormatting.number(app.ideaNotes.size)} مسودة محفوظة"
-        WirdRoute.SHARES -> "${ArabicFormatting.number(app.shares.size)} مشاركات واردة"
-        WirdRoute.HADITHS -> "${ArabicFormatting.number(state.hadithCatalog.categories.sumOf { it.hadiths.size } + app.hadithsCustom.size)} حديث نبوي"
-        WirdRoute.PROFILE -> app.profile.name.ifBlank { "ملفك وأورادك اليومية" }
-        else -> route.label
+        WirdRoute.DHIKR -> if (isEn) "${ArabicFormatting.number(app.dhikrCounters.size, lang)} dhikr counters"
+            else "${ArabicFormatting.number(app.dhikrCounters.size, lang)} عدادات ذكر"
+        WirdRoute.DUA -> if (isEn) "${ArabicFormatting.number(app.duaItems.size, lang)} saved duas"
+            else "${ArabicFormatting.number(app.duaItems.size, lang)} دعاء مأثور"
+        WirdRoute.CHALLENGES -> if (isEn) "${ArabicFormatting.number(app.challenges.count { !it.paused }, lang)} active challenges"
+            else "${ArabicFormatting.number(app.challenges.count { !it.paused }, lang)} تحديات نشطة"
+        WirdRoute.ACHIEVEMENTS -> if (com.wird.ibadah.FeatureFlags.ACHIEVEMENTS_ENABLED) {
+            val cnt = AchievementEngine.generateAchievements(app).count { it.done }
+            if (isEn) "${ArabicFormatting.number(cnt, lang)} achievements earned"
+            else "${ArabicFormatting.number(cnt, lang)} إنجازات محققة"
+        } else route.localizedLabel(isEn)
+        WirdRoute.QURAN_FAVORITES -> if (isEn) "${ArabicFormatting.number(app.quranFavorites.size, lang)} saved verses"
+            else "${ArabicFormatting.number(app.quranFavorites.size, lang)} آيات محفوظة"
+        WirdRoute.IDEAS -> if (isEn) "${ArabicFormatting.number(app.ideaNotes.size, lang)} saved drafts"
+            else "${ArabicFormatting.number(app.ideaNotes.size, lang)} مسودة محفوظة"
+        WirdRoute.SHARES -> if (isEn) "${ArabicFormatting.number(app.shares.size, lang)} saved shares"
+            else "${ArabicFormatting.number(app.shares.size, lang)} مشاركات واردة"
+        WirdRoute.HADITHS -> {
+            val total = state.hadithCatalog.categories.sumOf { it.hadiths.size } + app.hadithsCustom.size
+            if (isEn) "${ArabicFormatting.number(total, lang)} prophetic hadiths"
+            else "${ArabicFormatting.number(total, lang)} حديث نبوي"
+        }
+        WirdRoute.PROFILE -> app.profile.name.ifBlank {
+            if (isEn) "Your profile & daily worship" else "ملفك وأورادك اليومية"
+        }
+        else -> route.localizedLabel(isEn)
     }
 }
 

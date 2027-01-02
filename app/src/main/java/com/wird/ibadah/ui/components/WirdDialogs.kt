@@ -64,6 +64,10 @@ import com.wird.ibadah.model.DhikrCounter
 import com.wird.ibadah.model.DuaItem
 import com.wird.ibadah.model.WirdRoute
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.localizedLabel
+import com.wird.ibadah.ui.theme.tr
 import java.time.Instant
 import java.util.UUID
 
@@ -101,9 +105,9 @@ fun AllSectionsPickerDialog(
                 ) {
                     IslamicStarMedallion(size = 22.dp, color = colors.gold, strokeWidth = 1.4f)
                     Column {
-                        Text("أقسام وِرد", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                        Text(tr("أقسام وِرد", "Wird Sections"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                         Text(
-                            text = "اختر القسم أو اسحب بين الشاشات الرئيسية",
+                            text = tr("اختر القسم أو اسحب بين الشاشات الرئيسية", "Choose a section or swipe between main tabs"),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.muted
                         )
@@ -113,10 +117,11 @@ fun AllSectionsPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("close_sections_picker")
                 ) {
-                    Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
+                    Icon(IslamicIcons.Close, contentDescription = tr("إغلاق", "Close"), tint = colors.muted)
                 }
             }
             IslamicDivider()
+            val isEn = isEnglish()
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
@@ -128,6 +133,7 @@ fun AllSectionsPickerDialog(
             ) {
                 items(WirdRoute.enabledEntries) { route ->
                     val active = route == currentRoute
+                    val routeLabel = route.localizedLabel(isEn)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -166,13 +172,13 @@ fun AllSectionsPickerDialog(
                             ) {
                                 Icon(
                                     imageVector = glyphIcon(route.glyph, filled = active),
-                                    contentDescription = route.label,
+                                    contentDescription = routeLabel,
                                     tint = if (active) Color(0xFFF6FBFA) else colors.ink.copy(alpha = 0.9f),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
                             Text(
-                                text = route.label,
+                                text = routeLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.ink,
                                 maxLines = 1,
@@ -196,6 +202,8 @@ fun WirdReminderDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = lang == "en"
     var title by remember(target) { mutableStateOf(target.title) }
     var body by remember(target) { mutableStateOf(target.body) }
     var mode by remember { mutableStateOf("minutes") }
@@ -222,30 +230,30 @@ fun WirdReminderDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("إعداد التذكير", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                    Text(tr("إعداد التذكير", "Set Reminder"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                     IconButton(onClick = onDismiss) {
-                        Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
+                        Icon(IslamicIcons.Close, contentDescription = tr("إغلاق", "Close"), tint = colors.muted)
                     }
                 }
-                WirdTextField(value = title, onValueChange = { title = it }, label = "عنوان التذكير")
+                WirdTextField(value = title, onValueChange = { title = it }, label = tr("عنوان التذكير", "Reminder title"))
                 WirdTextField(
                     value = body,
                     onValueChange = { body = it },
-                    label = "نص الإشعار",
+                    label = tr("نص الإشعار", "Notification message"),
                     singleLine = false,
                     minLines = 2
                 )
-                Text("موعد الإرسال", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                Text(tr("موعد الإرسال", "When to send"), style = MaterialTheme.typography.labelLarge, color = colors.muted)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    WirdFilterChip("الآن", selected = mode == "now", onClick = { mode = "now" })
+                    WirdFilterChip(tr("الآن", "Now"), selected = mode == "now", onClick = { mode = "now" })
                     listOf(5, 15, 30, 60, 180).forEach { m ->
                         val label = when (m) {
-                            60 -> "ساعة"
-                            180 -> "٣ ساعات"
-                            else -> "${ArabicFormatting.number(m)} د"
+                            60 -> tr("ساعة", "1h")
+                            180 -> tr("٣ ساعات", "3h")
+                            else -> if (isEn) "${ArabicFormatting.number(m, lang)}m" else "${ArabicFormatting.number(m, lang)} د"
                         }
                         WirdFilterChip(
                             label = label,
@@ -256,7 +264,7 @@ fun WirdReminderDialog(
                             }
                         )
                     }
-                    WirdFilterChip("وقت محدد", selected = mode == "custom", onClick = { mode = "custom" })
+                    WirdFilterChip(tr("وقت محدد", "Custom time"), selected = mode == "custom", onClick = { mode = "custom" })
                 }
                 if (mode == "custom") {
                     WirdTextField(
@@ -265,7 +273,7 @@ fun WirdReminderDialog(
                             customTime = it
                             timeError = null
                         },
-                        label = "الساعة (مثال 20:30)",
+                        label = tr("الساعة (مثال 20:30)", "Time (e.g. 20:30)"),
                         placeholder = "HH:mm"
                     )
                 }
@@ -277,14 +285,14 @@ fun WirdReminderDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WirdAccentButton(
-                        text = if (mode == "now") "إرسال الآن" else "حفظ التذكير",
+                        text = if (mode == "now") tr("إرسال الآن", "Send now") else tr("حفظ التذكير", "Save reminder"),
                         onClick = {
                             if (mode == "custom") {
                                 val parts = customTime.trim().split(":")
                                 val h = parts.getOrNull(0)?.toIntOrNull()
                                 val m = parts.getOrNull(1)?.toIntOrNull()
                                 if (parts.size != 2 || h == null || m == null || h !in 0..23 || m !in 0..59) {
-                                    timeError = "أدخل الوقت بصيغة صحيحة مثل 08:30 أو 20:00"
+                                    timeError = if (isEn) "Enter a valid time like 08:30 or 20:00" else "أدخل الوقت بصيغة صحيحة مثل 08:30 أو 20:00"
                                     return@WirdAccentButton
                                 }
                             }
@@ -296,7 +304,7 @@ fun WirdReminderDialog(
                     )
                     if (existingEnabled) {
                         WirdSoftButton(
-                            text = "إيقاف",
+                            text = tr("إيقاف", "Turn off"),
                             onClick = onDisable,
                             danger = true
                         )
@@ -340,19 +348,19 @@ fun WirdContextMenuSheet(
                     val item = state.appState.dhikrCounters.firstOrNull { it.id == target.itemId }
                     if (item != null) {
                         Text(item.name, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow("إضافة تذكير", "bell") {
+                        ContextActionRow(tr("إضافة تذكير", "Add reminder"), "bell") {
                             onDismiss()
                             viewModel.openReminderDialog("dhikr", item.id)
                         }
-                        ContextActionRow("تعديل الذكر", "pencil") {
+                        ContextActionRow(tr("تعديل الذكر", "Edit dhikr"), "pencil") {
                             onDismiss()
                             onEditDhikr(item)
                         }
-                        ContextActionRow("تصفير العداد", "rotate-ccw") {
+                        ContextActionRow(tr("تصفير العداد", "Reset counter"), "rotate-ccw") {
                             onDismiss()
                             viewModel.resetDhikrCounter(item.id)
                         }
-                        ContextActionRow("حذف الذكر", "trash-2", danger = true) {
+                        ContextActionRow(tr("حذف الذكر", "Delete dhikr"), "trash-2", danger = true) {
                             onDismiss()
                             viewModel.deleteDhikrCounter(item.id)
                         }
@@ -362,30 +370,31 @@ fun WirdContextMenuSheet(
                     val item = state.appState.duaItems.firstOrNull { it.id == target.itemId }
                     if (item != null) {
                         Text(item.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow("قرأت الدعاء", "check-circle") {
+                        ContextActionRow(tr("قرأت الدعاء", "Mark as read"), "check-circle") {
                             onDismiss()
                             viewModel.markDuaRead(item.id)
                         }
                         ContextActionRow(
-                            if (item.important) "إلغاء تتبع الدعاء" else "تمييز كدعاء مهم للتتبع",
+                            if (item.important) tr("إلغاء تتبع الدعاء", "Stop tracking dua") else tr("تمييز كدعاء مهم للتتبع", "Track as important dua"),
                             "star"
                         ) {
                             onDismiss()
                             viewModel.toggleDuaImportant(item.id)
                         }
-                        ContextActionRow("إضافة تذكير", "bell") {
+                        ContextActionRow(tr("إضافة تذكير", "Add reminder"), "bell") {
                             onDismiss()
                             viewModel.openReminderDialog("dua", item.id)
                         }
-                        ContextActionRow("نسخ النص", "copy") {
+                        val copiedMsg = tr("تم نسخ الدعاء", "Dua copied")
+                        ContextActionRow(tr("نسخ النص", "Copy text"), "copy") {
                             onDismiss()
-                            viewModel.copyToClipboard(item.title, "${item.text}\n(${item.source})", "تم نسخ الدعاء")
+                            viewModel.copyToClipboard(item.title, "${item.text}\n(${item.source})", copiedMsg)
                         }
-                        ContextActionRow("تعديل الدعاء", "pencil") {
+                        ContextActionRow(tr("تعديل الدعاء", "Edit dua"), "pencil") {
                             onDismiss()
                             onEditDua(item)
                         }
-                        ContextActionRow("حذف الدعاء", "trash-2", danger = true) {
+                        ContextActionRow(tr("حذف الدعاء", "Delete dua"), "trash-2", danger = true) {
                             onDismiss()
                             viewModel.deleteDua(item.id)
                         }
@@ -395,15 +404,15 @@ fun WirdContextMenuSheet(
                     val item = state.appState.challenges.firstOrNull { it.id == target.itemId }
                     if (item != null) {
                         Text(item.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow(if (item.paused) "استئناف التحدي" else "إيقاف مؤقت", if (item.paused) "play" else "pause") {
+                        ContextActionRow(if (item.paused) tr("استئناف التحدي", "Resume challenge") else tr("إيقاف مؤقت", "Pause"), if (item.paused) "play" else "pause") {
                             onDismiss()
                             viewModel.togglePauseChallenge(item.id)
                         }
-                        ContextActionRow("تعديل التحدي", "pencil") {
+                        ContextActionRow(tr("تعديل التحدي", "Edit challenge"), "pencil") {
                             onDismiss()
                             onEditChallenge(item)
                         }
-                        ContextActionRow("حذف التحدي", "trash-2", danger = true) {
+                        ContextActionRow(tr("حذف التحدي", "Delete challenge"), "trash-2", danger = true) {
                             onDismiss()
                             viewModel.deleteChallenge(item.id)
                         }
@@ -412,16 +421,17 @@ fun WirdContextMenuSheet(
                 "note" -> {
                     val item = state.appState.ideaNotes.firstOrNull { it.id == target.itemId }
                     if (item != null) {
-                        Text(item.title.ifBlank { "مسودة" }, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow(if (item.pinned) "إلغاء التثبيت" else "تثبيت المسودة", "pin") {
+                        Text(item.title.ifBlank { tr("مسودة", "Draft") }, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                        ContextActionRow(if (item.pinned) tr("إلغاء التثبيت", "Unpin") else tr("تثبيت المسودة", "Pin draft"), "pin") {
                             onDismiss()
                             viewModel.togglePinNote(item.id)
                         }
-                        ContextActionRow("نسخ النص", "copy") {
+                        val copiedMsg = tr("تم نسخ المسودة", "Draft copied")
+                        ContextActionRow(tr("نسخ النص", "Copy text"), "copy") {
                             onDismiss()
-                            viewModel.copyToClipboard(item.title, "${item.title}\n${item.body}", "تم نسخ المسودة")
+                            viewModel.copyToClipboard(item.title, "${item.title}\n${item.body}", copiedMsg)
                         }
-                        ContextActionRow("حذف المسودة", "trash-2", danger = true) {
+                        ContextActionRow(tr("حذف المسودة", "Delete draft"), "trash-2", danger = true) {
                             onDismiss()
                             viewModel.deleteIdeaNote(item.id)
                         }
@@ -431,11 +441,11 @@ fun WirdContextMenuSheet(
                     val item = state.appState.dailyPlan.tasks.firstOrNull { it.id == target.itemId }
                     if (item != null) {
                         Text(item.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        ContextActionRow("تعديل المهمة", "pencil") {
+                        ContextActionRow(tr("تعديل المهمة", "Edit task"), "pencil") {
                             onDismiss()
                             onEditDailyTask(item)
                         }
-                        ContextActionRow("حذف المهمة", "trash-2", danger = true) {
+                        ContextActionRow(tr("حذف المهمة", "Delete task"), "trash-2", danger = true) {
                             onDismiss()
                             viewModel.deleteDailyTask(item.id)
                         }
@@ -447,25 +457,29 @@ fun WirdContextMenuSheet(
                         Text(badge.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
                         Text(badge.description, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
                         Text(
-                            text = if (badge.done) "الحالة: مكتمل · الصعوبة: ${badge.difficulty}" else "الحالة: لم يكتمل بعد · الصعوبة: ${badge.difficulty}",
+                            text = if (badge.done) tr("الحالة: مكتمل · الصعوبة: ${badge.difficulty}", "Status: Completed · Difficulty: ${badge.difficulty}")
+                            else tr("الحالة: لم يكتمل بعد · الصعوبة: ${badge.difficulty}", "Status: In progress · Difficulty: ${badge.difficulty}"),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (badge.done) colors.accent else colors.gold
                         )
                     }
                 }
                 "profile" -> {
-                    Text("خيارات بطاقة المسلم", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                    ContextActionRow("نسخ الملخص الشخصي", "copy") {
+                    Text(tr("خيارات بطاقة المسلم", "Profile Card Options"), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                    val copiedTitle = tr("بطاقة المسلم", "Profile Card")
+                    val copiedMsg = tr("تم نسخ البطاقة", "Card copied")
+                    val fallbackText = tr("بطاقة المسلم — وِرد", "Profile Card — Wird")
+                    ContextActionRow(tr("نسخ الملخص الشخصي", "Copy summary"), "copy") {
                         onDismiss()
                         val p = state.appState.profile
                         val text = buildString {
                             if (p.name.isNotBlank()) appendLine(p.name)
                             if (p.title.isNotBlank()) appendLine(p.title)
                             if (p.motto.isNotBlank()) appendLine(p.motto)
-                        }.ifBlank { "بطاقة المسلم — وِرد" }
-                        viewModel.copyToClipboard("بطاقة المسلم", text, "تم نسخ البطاقة")
+                        }.ifBlank { fallbackText }
+                        viewModel.copyToClipboard(copiedTitle, text, copiedMsg)
                     }
-                    ContextActionRow("الذهاب إلى الإعدادات", "settings-2") {
+                    ContextActionRow(tr("الذهاب إلى الإعدادات", "Go to Settings"), "settings-2") {
                         onDismiss()
                         viewModel.navigate(WirdRoute.SETTINGS)
                     }
@@ -515,6 +529,7 @@ fun DhikrEditDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var goalText by remember(initial) { mutableStateOf((initial?.goal ?: 33).toString()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -530,14 +545,14 @@ fun DhikrEditDialog(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(if (initial == null) "إضافة ذكر جديد" else "تعديل الذكر", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(if (initial == null) tr("إضافة ذكر جديد", "New Dhikr") else tr("تعديل الذكر", "Edit Dhikr"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 WirdTextField(
                     value = name,
                     onValueChange = {
                         name = it
                         errorMsg = null
                     },
-                    label = "نص الذكر",
+                    label = tr("نص الذكر", "Dhikr phrase"),
                     testTag = "dhikr_name_input"
                 )
                 WirdTextField(
@@ -546,18 +561,18 @@ fun DhikrEditDialog(
                         goalText = it.filter(Char::isDigit)
                         errorMsg = null
                     },
-                    label = "الهدف اليومي",
+                    label = tr("الهدف اليومي", "Daily goal"),
                     testTag = "dhikr_goal_input"
                 )
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
-                        text = "حفظ",
+                        text = tr("حفظ", "Save"),
                         onClick = {
                             val parsedGoal = goalText.toIntOrNull() ?: 0
                             when {
-                                name.isBlank() -> errorMsg = "أدخل نص الذكر أولاً"
-                                parsedGoal < 1 -> errorMsg = "أدخل هدفاً يومياً أكبر من صفر"
+                                name.isBlank() -> errorMsg = if (isEn) "Enter the dhikr phrase first" else "أدخل نص الذكر أولاً"
+                                parsedGoal < 1 -> errorMsg = if (isEn) "Enter a goal greater than zero" else "أدخل هدفاً يومياً أكبر من صفر"
                                 else -> {
                                     onSave(name.trim(), parsedGoal)
                                     onDismiss()
@@ -566,7 +581,7 @@ fun DhikrEditDialog(
                         },
                         modifier = Modifier.weight(1f).testTag("dhikr_save_button")
                     )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
+                    WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = onDismiss)
                 }
             }
         }
@@ -580,10 +595,11 @@ fun DuaEditDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
     var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
-    var category by remember(initial) { mutableStateOf(initial?.category ?: "أدعية نبوية") }
+    var category by remember(initial) { mutableStateOf(initial?.category ?: if (isEn) "Prophetic Duas" else "أدعية نبوية") }
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
-    var source by remember(initial) { mutableStateOf(initial?.source ?: "مصدر خاص") }
+    var source by remember(initial) { mutableStateOf(initial?.source ?: if (isEn) "Personal" else "مصدر خاص") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -599,18 +615,18 @@ fun DuaEditDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(if (initial == null) "إضافة دعاء" else "تعديل الدعاء", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان الدعاء", testTag = "dua_title_input")
-                WirdTextField(value = category, onValueChange = { category = it; errorMsg = null }, label = "التصنيف", testTag = "dua_category_input")
-                WirdTextField(value = text, onValueChange = { text = it; errorMsg = null }, label = "نص الدعاء", singleLine = false, minLines = 3, testTag = "dua_text_input")
-                WirdTextField(value = source, onValueChange = { source = it; errorMsg = null }, label = "المصدر", testTag = "dua_source_input")
+                Text(if (initial == null) tr("إضافة دعاء", "Add Dua") else tr("تعديل الدعاء", "Edit Dua"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = tr("عنوان الدعاء", "Dua title"), testTag = "dua_title_input")
+                WirdTextField(value = category, onValueChange = { category = it; errorMsg = null }, label = tr("التصنيف", "Category"), testTag = "dua_category_input")
+                WirdTextField(value = text, onValueChange = { text = it; errorMsg = null }, label = tr("نص الدعاء", "Dua text"), singleLine = false, minLines = 3, testTag = "dua_text_input")
+                WirdTextField(value = source, onValueChange = { source = it; errorMsg = null }, label = tr("المصدر", "Source"), testTag = "dua_source_input")
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
-                        text = "حفظ",
+                        text = tr("حفظ", "Save"),
                         onClick = {
                             if (title.isBlank() || category.isBlank() || text.isBlank() || source.isBlank()) {
-                                errorMsg = "يرجى إكمال جميع حقول الدعاء"
+                                errorMsg = if (isEn) "Please fill in all fields" else "يرجى إكمال جميع حقول الدعاء"
                             } else {
                                 onSave(title.trim(), category.trim(), text.trim(), source.trim())
                                 onDismiss()
@@ -618,7 +634,7 @@ fun DuaEditDialog(
                         },
                         modifier = Modifier.weight(1f).testTag("dua_save_button")
                     )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
+                    WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = onDismiss)
                 }
             }
         }
@@ -641,6 +657,8 @@ fun ChallengeEditDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = lang == "en"
     var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
     var duration by remember(initial) { mutableStateOf((initial?.duration ?: 30).toString()) }
     var frequency by remember(initial) { mutableStateOf(initial?.frequency?.takeIf { it in ChallengeLogic.frequencyLabels } ?: "daily") }
@@ -653,13 +671,13 @@ fun ChallengeEditDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val durationLabel = when (frequency) {
-        "weekly" -> "عدد الأسابيع"
-        "count" -> "الهدف الإجمالي بالعدد"
-        else -> "عدد المرات المستهدفة"
+        "weekly" -> tr("عدد الأسابيع", "Number of weeks")
+        "count" -> tr("الهدف الإجمالي بالعدد", "Total count target")
+        else -> tr("عدد المرات المستهدفة", "Target days")
     }
     val targetLabel = when (frequency) {
-        "weekly" -> "مرات الإنجاز أسبوعياً"
-        else -> "مرات الإنجاز في اليوم"
+        "weekly" -> tr("مرات الإنجاز أسبوعياً", "Times per week")
+        else -> tr("مرات الإنجاز في اليوم", "Times per day")
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -675,25 +693,25 @@ fun ChallengeEditDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(if (initial == null) "إضافة تحدٍ واقعي" else "تعديل التحدي", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = "عنوان التحدي", testTag = "challenge_title_input")
+                Text(if (initial == null) tr("إضافة تحدٍ واقعي", "New Challenge") else tr("تعديل التحدي", "Edit Challenge"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                WirdTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = tr("عنوان التحدي", "Challenge title"), testTag = "challenge_title_input")
 
-                Text("التصنيف", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                Text(tr("التصنيف", "Category"), style = MaterialTheme.typography.labelLarge, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChallengeLogic.categoryLabels.forEach { (key, label) ->
+                    ChallengeLogic.categoryLabels.keys.forEach { key ->
                         WirdFilterChip(
-                            label = label,
+                            label = ChallengeLogic.categoryLabel(key, lang),
                             selected = category == key,
                             onClick = { category = key }
                         )
                     }
                 }
 
-                Text("نوع التحدي", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                Text(tr("نوع التحدي", "Frequency"), style = MaterialTheme.typography.labelLarge, color = colors.muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChallengeLogic.frequencyLabels.forEach { (key, label) ->
+                    ChallengeLogic.frequencyLabels.keys.forEach { key ->
                         WirdFilterChip(
-                            label = label,
+                            label = ChallengeLogic.frequencyLabel(key, lang),
                             selected = frequency == key,
                             onClick = {
                                 frequency = key
@@ -704,14 +722,14 @@ fun ChallengeEditDialog(
                 }
 
                 if (frequency == "daily") {
-                    Text("أيام الالتزام الأسبوعية", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+                    Text(tr("أيام الالتزام الأسبوعية", "Scheduled days"), style = MaterialTheme.typography.labelLarge, color = colors.muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        WirdFilterChip("كل يوم", selected = scheduledDays.size == 7, onClick = { scheduledDays = (1..7).toSet() })
-                        WirdFilterChip("الاثنين والخميس", selected = scheduledDays == setOf(1, 4), onClick = { scheduledDays = setOf(1, 4) })
-                        WirdFilterChip("الجمعة فقط", selected = scheduledDays == setOf(5), onClick = { scheduledDays = setOf(5) })
+                        WirdFilterChip(tr("كل يوم", "Every day"), selected = scheduledDays.size == 7, onClick = { scheduledDays = (1..7).toSet() })
+                        WirdFilterChip(tr("الاثنين والخميس", "Mon & Thu"), selected = scheduledDays == setOf(1, 4), onClick = { scheduledDays = setOf(1, 4) })
+                        WirdFilterChip(tr("الجمعة فقط", "Fridays only"), selected = scheduledDays == setOf(5), onClick = { scheduledDays = setOf(5) })
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ChallengeLogic.weekdayOptions.forEach { (dayIso, dayLabel) ->
+                        ChallengeLogic.weekdays(lang).forEach { (dayIso, dayLabel) ->
                             val picked = dayIso in scheduledDays
                             WirdFilterChip(
                                 label = dayLabel,
@@ -744,7 +762,7 @@ fun ChallengeEditDialog(
                 WirdTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = "النية أو وقت التنفيذ المفضل (اختياري)",
+                    label = tr("النية أو وقت التنفيذ المفضل (اختياري)", "Intention or preferred time (optional)"),
                     singleLine = false,
                     minLines = 2,
                     testTag = "challenge_note_input"
@@ -753,14 +771,14 @@ fun ChallengeEditDialog(
                 errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.danger) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
-                        text = "حفظ",
+                        text = tr("حفظ", "Save"),
                         onClick = {
                             val parsedDuration = duration.toIntOrNull() ?: 0
                             val parsedTarget = if (frequency == "count") 1 else (targetText.toIntOrNull() ?: 1)
                             when {
-                                title.isBlank() -> errorMsg = "أدخل عنوان التحدي أولاً"
-                                parsedDuration < 1 -> errorMsg = "أدخل هدفاً أو مدة أكبر من صفر"
-                                parsedTarget < 1 || parsedTarget > 50 -> errorMsg = "اجعل مرات الإنجاز بين ١ و ٥٠"
+                                title.isBlank() -> errorMsg = if (isEn) "Enter a challenge title first" else "أدخل عنوان التحدي أولاً"
+                                parsedDuration < 1 -> errorMsg = if (isEn) "Enter a target greater than zero" else "أدخل هدفاً أو مدة أكبر من صفر"
+                                parsedTarget < 1 || parsedTarget > 50 -> errorMsg = if (isEn) "Keep times per period between 1 and 50" else "اجعل مرات الإنجاز بين ١ و ٥٠"
                                 else -> {
                                     onSave(
                                         title.trim(),
@@ -777,7 +795,7 @@ fun ChallengeEditDialog(
                         },
                         modifier = Modifier.weight(1f).testTag("challenge_save_button")
                     )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
+                    WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = onDismiss)
                 }
             }
         }

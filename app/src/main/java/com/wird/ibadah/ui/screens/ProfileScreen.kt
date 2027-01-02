@@ -59,6 +59,8 @@ import com.wird.ibadah.ui.components.WirdStatTile
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
+import com.wird.ibadah.ui.theme.tr
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -67,6 +69,7 @@ fun ProfileScreen(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
     val app = state.appState
     val profile = app.profile
     var showEditDialog by remember { mutableStateOf(false) }
@@ -100,14 +103,14 @@ fun ProfileScreen(
         item {
             WirdSectionBanner(
                 imageRes = R.drawable.section_profile_courtyard,
-                eyebrow = "الهوية والمسيرة",
-                title = "بطاقة المسلم",
-                subtitle = "بطاقتك الشخصية وأورادك اليومية في مكان واحد.",
+                eyebrow = tr("الهوية والمسيرة", "Identity & Journey"),
+                title = tr("بطاقة المسلم", "Muslim Card"),
+                subtitle = tr("بطاقتك الشخصية وأورادك اليومية في مكان واحد.", "Your personal card and daily worship summary in one place."),
                 creditLabel = "Wikimedia Commons — Courtyard",
                 creditUrl = "https://commons.wikimedia.org/wiki/Category:Islamic_courtyards",
                 trailingAction = {
                     WirdSoftButton(
-                        text = "الإعدادات",
+                        text = tr("الإعدادات", "Settings"),
                         icon = IslamicIcons.RosetteGear,
                         onClick = { viewModel.navigate(WirdRoute.SETTINGS) }
                     )
@@ -139,12 +142,12 @@ fun ProfileScreen(
                         if (decodedAvatar != null) {
                             Image(
                                 bitmap = decodedAvatar,
-                                contentDescription = "الصورة الشخصية",
+                                contentDescription = tr("الصورة الشخصية", "Profile photo"),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            val letter = profile.name.trim().firstOrNull()?.toString() ?: "م"
+                            val letter = profile.name.trim().firstOrNull()?.toString() ?: tr("م", "M")
                             Text(
                                 text = letter,
                                 fontFamily = AmiriFontFamily,
@@ -157,7 +160,7 @@ fun ProfileScreen(
 
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = profile.name.ifBlank { "مسلم يطلب السكينة" },
+                            text = profile.name.ifBlank { tr("مسلم يطلب السكينة", "Seeking serenity") },
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.ink
                         )
@@ -178,20 +181,20 @@ fun ProfileScreen(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WirdAccentButton(
-                        text = "تعديل البطاقة",
+                        text = tr("تعديل البطاقة", "Edit card"),
                         icon = IslamicIcons.QalamScroll,
                         onClick = { showEditDialog = true },
                         modifier = Modifier.weight(1f).testTag("profile_edit_button")
                     )
                     WirdSoftButton(
-                        text = "الصورة",
+                        text = tr("الصورة", "Photo"),
                         icon = IslamicIcons.Camera,
                         onClick = {
                             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                     )
                     if (profile.photo.isNotBlank()) {
-                        WirdSoftButton(text = "حذف", danger = true, onClick = { viewModel.removeProfilePhoto() })
+                        WirdSoftButton(text = tr("حذف", "Remove"), danger = true, onClick = { viewModel.removeProfilePhoto() })
                     }
                 }
             }
@@ -201,12 +204,12 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(totalDhikr), "التسبيحات", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(app.duaReadings.size), "قراءات الأدعية", Modifier.weight(1f), highlightGold = true)
+                    WirdStatTile(ArabicFormatting.number(totalDhikr, lang), tr("التسبيحات", "Tasbih"), Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(app.duaReadings.size, lang), tr("قراءات الأدعية", "Dua reads"), Modifier.weight(1f), highlightGold = true)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WirdStatTile(ArabicFormatting.number(app.quranFavorites.size), "الآيات المفضلة", Modifier.weight(1f))
-                    WirdStatTile(ArabicFormatting.number(activeChallengesCount), "التحديات النشطة", Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(app.quranFavorites.size, lang), tr("الآيات المفضلة", "Saved verses"), Modifier.weight(1f))
+                    WirdStatTile(ArabicFormatting.number(activeChallengesCount, lang), tr("التحديات النشطة", "Active challenges"), Modifier.weight(1f))
                 }
             }
         }
@@ -248,17 +251,17 @@ private fun ProfileEditDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("تعديل بطاقة المسلم", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text(tr("تعديل بطاقة المسلم", "Edit Muslim Card"), style = MaterialTheme.typography.titleLarge, color = colors.ink)
                 WirdTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = "الاسم",
+                    label = tr("الاسم", "Name"),
                     testTag = "profile_name_input"
                 )
                 WirdTextField(
                     value = about,
                     onValueChange = { about = it },
-                    label = "الوصف",
+                    label = tr("الوصف", "About"),
                     singleLine = false,
                     minLines = 3,
                     testTag = "profile_about_input"
@@ -266,12 +269,12 @@ private fun ProfileEditDialog(
                 WirdTextField(
                     value = motto,
                     onValueChange = { motto = it },
-                    label = "شعار شخصي",
+                    label = tr("شعار شخصي", "Personal motto"),
                     testTag = "profile_motto_input"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     WirdAccentButton(
-                        text = "حفظ البطاقة",
+                        text = tr("حفظ البطاقة", "Save card"),
                         onClick = {
                             onSave(
                                 initial.copy(
@@ -283,7 +286,7 @@ private fun ProfileEditDialog(
                         },
                         modifier = Modifier.weight(1f).testTag("profile_save_button")
                     )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
+                    WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = onDismiss)
                 }
             }
         }

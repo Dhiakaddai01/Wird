@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import com.wird.ibadah.data.WirdRepository
 import com.wird.ibadah.domain.AchievementEngine
@@ -28,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.util.Locale
 import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
@@ -90,7 +92,10 @@ class WirdLogicTests {
     @Test
     fun robolectricLoadsResourcesHadithsAndPersistsState() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("وِرد", context.getString(R.string.app_name))
+        val arConfig = Configuration(context.resources.configuration).apply { setLocale(Locale("ar")) }
+        val enConfig = Configuration(context.resources.configuration).apply { setLocale(Locale.ENGLISH) }
+        assertEquals("وِرد", context.createConfigurationContext(arConfig).getString(R.string.app_name))
+        assertEquals("Wird", context.createConfigurationContext(enConfig).getString(R.string.app_name))
 
         val repo = WirdRepository(context)
         val catalog = repo.loadBundledHadiths()
@@ -410,5 +415,53 @@ class WirdLogicTests {
         assertTrue("Expected WirdSyncBus notifications, got $notifications", notifications >= 2)
 
         collector.cancel()
+    }
+
+    @Test
+    fun allVersesAndHadithsIncludeEnglishTranslations() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = WirdRepository(context)
+
+        val groups = repo.loadBundledThematicVerses()
+        assertEquals(13, groups.size)
+        assertTrue(groups.all { it.categoryEn.isNotBlank() })
+        val allVerses = groups.flatMap { it.verses }
+        assertEquals(1250, allVerses.size)
+        assertTrue(
+            "Expected all 1250 verses to have non-blank textEn/surahEn/categoryEn",
+            allVerses.all { it.textEn.isNotBlank() && it.surahEn.isNotBlank() && it.categoryEn.isNotBlank() }
+        )
+
+        val catalog = repo.loadBundledHadiths()
+        assertEquals(4, catalog.categories.size)
+        assertTrue(catalog.categories.all { it.titleEn.isNotBlank() })
+        val allHadiths = catalog.categories.flatMap { it.hadiths }
+        assertEquals(26, allHadiths.size)
+        assertTrue(
+            "Expected all 26 hadiths to have non-blank English fields",
+            allHadiths.all {
+                it.textEn.isNotBlank() &&
+                    it.narratorEn.isNotBlank() &&
+                    it.gradeEn.isNotBlank() &&
+                    it.categoryEn.isNotBlank() &&
+                    it.sources.all { s -> s.collectionEn.isNotBlank() }
+            }
+        )
+    }
+
+    @Test
+    fun languagePreferenceRoundTripsAndClampsToArabicOrEnglish() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = WirdRepository(context)
+
+        val initial = repo.loadAppState().preferences
+        repo.savePreferences(initial.copy(language = "en"))
+        assertEquals("en", repo.loadAppState().preferences.language)
+
+        repo.savePreferences(initial.copy(language = "fr"))
+        assertEquals("ar", repo.loadAppState().preferences.language)
+
+        repo.savePreferences(initial.copy(language = "ar"))
+        assertEquals("ar", repo.loadAppState().preferences.language)
     }
 }

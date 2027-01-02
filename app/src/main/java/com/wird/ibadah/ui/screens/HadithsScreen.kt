@@ -64,7 +64,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,26 +87,46 @@ import com.wird.ibadah.ui.components.WirdSoftButton
 import com.wird.ibadah.ui.components.WirdTextField
 import com.wird.ibadah.ui.theme.AmiriFontFamily
 import com.wird.ibadah.ui.theme.LocalWirdColors
+import com.wird.ibadah.ui.theme.LocalWirdLang
+import com.wird.ibadah.ui.theme.isEnglish
+import com.wird.ibadah.ui.theme.tr
 import kotlinx.coroutines.launch
 
 private data class HadithEntry(
     val item: HadithItem,
     val categoryTitle: String,
+    val categoryTitleEn: String,
     val isCustom: Boolean
-)
+) {
+    fun displayCategory(isEn: Boolean): String =
+        if (isEn && categoryTitleEn.isNotBlank()) categoryTitleEn else categoryTitle
 
-private enum class HadithOriginFilter(val label: String) {
-    ALL("الكل"),
-    FAVORITES("المفضلة"),
-    CUSTOM("المضافة"),
-    BUNDLED("المأثورة")
+    fun displayNarrator(isEn: Boolean): String =
+        if (isEn && item.narratorEn.isNotBlank()) item.narratorEn else item.narrator
+
+    fun displayGrade(isEn: Boolean): String =
+        if (isEn && item.gradeEn.isNotBlank()) item.gradeEn else item.grade
+
+    fun displaySourceCollection(isEn: Boolean, collection: String, collectionEn: String): String =
+        if (isEn && collectionEn.isNotBlank()) collectionEn else collection
 }
 
-private enum class HadithSortMode(val label: String) {
-    DEFAULT("الافتراضي"),
-    SHORTEST("الأقصر"),
-    LONGEST("الأطول"),
-    NARRATOR("حسب الراوي")
+private enum class HadithOriginFilter(val labelAr: String, val labelEn: String) {
+    ALL("الكل", "All"),
+    FAVORITES("المفضلة", "Favorites"),
+    CUSTOM("المضافة", "Added"),
+    BUNDLED("المأثورة", "Bundled");
+
+    fun label(isEn: Boolean): String = if (isEn) labelEn else labelAr
+}
+
+private enum class HadithSortMode(val labelAr: String, val labelEn: String) {
+    DEFAULT("الافتراضي", "Default"),
+    SHORTEST("الأقصر", "Shortest"),
+    LONGEST("الأطول", "Longest"),
+    NARRATOR("حسب الراوي", "Narrator");
+
+    fun label(isEn: Boolean): String = if (isEn) labelEn else labelAr
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -114,6 +136,8 @@ fun HadithsScreen(
     viewModel: WirdViewModel
 ) {
     val colors = LocalWirdColors.current
+    val lang = LocalWirdLang.current
+    val isEn = isEnglish()
     val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
@@ -137,25 +161,73 @@ fun HadithsScreen(
     val allEntries = remember(state.hadithCatalog, state.appState.hadithsCustom) {
         val list = mutableListOf<HadithEntry>()
         state.hadithCatalog.categories.forEach { cat ->
-            cat.hadiths.forEach { h -> list.add(HadithEntry(h, cat.title, isCustom = false)) }
+            cat.hadiths.forEach { h ->
+                list.add(
+                    HadithEntry(
+                        item = h,
+                        categoryTitle = cat.title,
+                        categoryTitleEn = cat.titleEn.ifBlank { h.categoryEn },
+                        isCustom = false
+                    )
+                )
+            }
         }
         state.appState.hadithsCustom.forEach { h ->
-            list.add(HadithEntry(h, h.category.ifBlank { "الأحاديث المضافة" }, isCustom = true))
+            list.add(
+                HadithEntry(
+                    item = h,
+                    categoryTitle = h.category.ifBlank { "الأحاديث المضافة" },
+                    categoryTitleEn = h.categoryEn.ifBlank { "Added Hadiths" },
+                    isCustom = true
+                )
+            )
         }
         list
     }
 
     val availableCategories = remember(allEntries) { allEntries.map { it.categoryTitle }.distinct() }
+    val categoryDisplayMap = remember(allEntries, isEn) {
+        allEntries.associate { it.categoryTitle to it.displayCategory(isEn) }
+    }
     val availableGrades = remember(allEntries) {
         allEntries.mapNotNull { it.item.grade.takeIf { g -> g.isNotBlank() } }.distinct().sorted()
+    }
+    val gradeDisplayMap = remember(allEntries, isEn) {
+        buildMap {
+            allEntries.forEach { e ->
+                if (e.item.grade.isNotBlank()) {
+                    put(e.item.grade, e.displayGrade(isEn))
+                }
+            }
+        }
     }
     val availableCollections = remember(allEntries) {
         allEntries.flatMap { e -> e.item.sources.mapNotNull { s -> s.collection.takeIf { it.isNotBlank() } } }
             .distinct()
             .sorted()
     }
+    val collectionDisplayMap = remember(allEntries, isEn) {
+        buildMap {
+            allEntries.forEach { e ->
+                e.item.sources.forEach { s ->
+                    if (s.collection.isNotBlank()) {
+                        put(s.collection, e.displaySourceCollection(isEn, s.collection, s.collectionEn))
+                    }
+                }
+            }
+        }
+    }
     val availableNarrators = remember(allEntries) {
         allEntries.mapNotNull { it.item.narrator.takeIf { n -> n.isNotBlank() } }.distinct().sorted()
+    }
+    val narratorDisplayMap = remember(allEntries, isEn) {
+        buildMap {
+            allEntries.forEach { e ->
+                if (e.item.narrator.isNotBlank()) {
+                    put(e.item.narrator, e.displayNarrator(isEn))
+                }
+            }
+        }
     }
 
     val advancedFiltersCount = listOf(
@@ -171,7 +243,7 @@ fun HadithsScreen(
     val filtered = remember(
         allEntries, favoriteIds, searchQuery,
         originFilter, selectedCategory, selectedGrade,
-        selectedCollection, selectedNarrator, sortMode
+        selectedCollection, selectedNarrator, sortMode, isEn
     ) {
         val q = ArabicFormatting.stripArabicDiacritics(searchQuery.trim().lowercase())
         val base = allEntries.filter { entry ->
@@ -187,9 +259,9 @@ fun HadithsScreen(
             val matchColl = selectedCollection == "الكل" || h.sources.any { it.collection == selectedCollection }
             val matchNarr = selectedNarrator == "الكل" || h.narrator == selectedNarrator
             val matchQuery = if (q.isBlank()) true else {
-                val src = h.sources.joinToString(" ") { "${it.collection} ${it.number}" }
+                val src = h.sources.joinToString(" ") { "${it.collection} ${it.collectionEn} ${it.number}" }
                 val hay = ArabicFormatting.stripArabicDiacritics(
-                    "${h.text} ${h.narrator} ${entry.categoryTitle} $src ${h.grade}".lowercase()
+                    "${h.text} ${h.textEn} ${h.narrator} ${h.narratorEn} ${entry.categoryTitle} ${entry.categoryTitleEn} $src ${h.grade} ${h.gradeEn}".lowercase()
                 )
                 q in hay
             }
@@ -197,9 +269,9 @@ fun HadithsScreen(
         }
         when (sortMode) {
             HadithSortMode.DEFAULT -> base
-            HadithSortMode.SHORTEST -> base.sortedBy { it.item.text.length }
-            HadithSortMode.LONGEST -> base.sortedByDescending { it.item.text.length }
-            HadithSortMode.NARRATOR -> base.sortedBy { it.item.narrator }
+            HadithSortMode.SHORTEST -> base.sortedBy { if (isEn && it.item.textEn.isNotBlank()) it.item.textEn.length else it.item.text.length }
+            HadithSortMode.LONGEST -> base.sortedByDescending { if (isEn && it.item.textEn.isNotBlank()) it.item.textEn.length else it.item.text.length }
+            HadithSortMode.NARRATOR -> base.sortedBy { it.displayNarrator(isEn) }
         }
     }
 
@@ -216,12 +288,22 @@ fun HadithsScreen(
     fun formatHadithShareText(entry: HadithEntry): String {
         val h = entry.item
         val src = h.sources.joinToString(" · ") {
-            listOf(it.collection, it.number).filter { s -> s.isNotBlank() }.joinToString(" ")
+            listOf(entry.displaySourceCollection(isEn, it.collection, it.collectionEn), it.number)
+                .filter { s -> s.isNotBlank() }
+                .joinToString(" ")
         }
+        val narratorDisp = entry.displayNarrator(isEn)
+        val gradeDisp = entry.displayGrade(isEn)
         return buildString {
             appendLine(h.text)
-            if (h.narrator.isNotBlank()) appendLine("الراوي: ${h.narrator}")
-            val meta = listOf(src, h.grade).filter { it.isNotBlank() }.joinToString(" · ")
+            if (isEn && h.textEn.isNotBlank()) {
+                appendLine()
+                appendLine(h.textEn)
+            }
+            if (narratorDisp.isNotBlank()) {
+                appendLine(if (isEn) "Narrator: $narratorDisp" else "الراوي: $narratorDisp")
+            }
+            val meta = listOf(src, gradeDisp).filter { it.isNotBlank() }.joinToString(" · ")
             if (meta.isNotBlank()) append(meta)
         }.trim()
     }
@@ -241,14 +323,16 @@ fun HadithsScreen(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "الأحاديث النبوية",
+                    text = tr("الأحاديث النبوية", "Prophetic Hadiths"),
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.ink
                 )
                 val subtitle = if (totalActiveFiltersCount > 0 || searchQuery.isNotBlank()) {
-                    "${ArabicFormatting.number(filtered.size)} من أصل ${ArabicFormatting.number(allEntries.size)} حديث"
+                    if (isEn) "${ArabicFormatting.number(filtered.size, lang)} of ${ArabicFormatting.number(allEntries.size, lang)} hadiths"
+                    else "${ArabicFormatting.number(filtered.size, lang)} من أصل ${ArabicFormatting.number(allEntries.size, lang)} حديث"
                 } else {
-                    "${ArabicFormatting.number(allEntries.size)} حديثاً موثقاً · ${ArabicFormatting.number(favoriteIds.size)} في المفضلة"
+                    if (isEn) "${ArabicFormatting.number(allEntries.size, lang)} authentic hadiths · ${ArabicFormatting.number(favoriteIds.size, lang)} favorited"
+                    else "${ArabicFormatting.number(allEntries.size, lang)} حديثاً موثقاً · ${ArabicFormatting.number(favoriteIds.size, lang)} في المفضلة"
                 }
                 Text(
                     text = subtitle,
@@ -270,7 +354,7 @@ fun HadithsScreen(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = IslamicIcons.Plus,
-                        contentDescription = "إضافة حديث جديد",
+                        contentDescription = tr("إضافة حديث جديد", "Add new hadith"),
                         tint = if (colors.isDark) colors.accent else colors.accentDeep,
                         modifier = Modifier.size(20.dp)
                     )
@@ -289,7 +373,7 @@ fun HadithsScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        text = "ابحث عن حديث أو راوٍ أو مصدر...",
+                        text = tr("ابحث عن حديث أو راوٍ أو مصدر...", "Search hadith, narrator, or source..."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.muted.copy(alpha = 0.72f),
                         maxLines = 1,
@@ -304,7 +388,7 @@ fun HadithsScreen(
                         IconButton(onClick = { searchQuery = "" }) {
                             Icon(
                                 imageVector = IslamicIcons.Close,
-                                contentDescription = "مسح البحث",
+                                contentDescription = tr("مسح البحث", "Clear search"),
                                 tint = colors.muted,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -359,7 +443,7 @@ fun HadithsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = ArabicFormatting.number(advancedFiltersCount),
+                            text = ArabicFormatting.number(advancedFiltersCount, lang),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
@@ -385,7 +469,7 @@ fun HadithsScreen(
                 HadithOriginFilter.CUSTOM
             ).forEach { origin ->
                 QuietTabPill(
-                    label = origin.label,
+                    label = origin.label(isEn),
                     selected = originFilter == origin,
                     onClick = { originFilter = origin },
                     modifier = Modifier.testTag("hadith_origin_${origin.name.lowercase()}")
@@ -409,13 +493,13 @@ fun HadithsScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "مسح التصفية",
+                            text = tr("مسح التصفية", "Clear filters"),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.gold
                         )
                         Icon(
                             imageVector = IslamicIcons.Close,
-                            contentDescription = "مسح التصفية",
+                            contentDescription = tr("مسح التصفية", "Clear filters"),
                             tint = colors.gold,
                             modifier = Modifier.size(14.dp)
                         )
@@ -429,17 +513,19 @@ fun HadithsScreen(
             Spacer(modifier = Modifier.height(12.dp))
             WirdEmptyState(
                 icon = IslamicIcons.MushafStand,
-                title = "لا توجد أحاديث مطابقة",
-                subtitle = "جرّب تعديل كلمة البحث أو مسح خيارات التصفية."
+                title = tr("لا توجد أحاديث مطابقة", "No matching hadiths"),
+                subtitle = tr("جرّب تعديل كلمة البحث أو مسح خيارات التصفية.", "Try adjusting your search or clearing filters.")
             )
             if (totalActiveFiltersCount > 0 || searchQuery.isNotBlank()) {
                 WirdSoftButton(
-                    text = "إعادة ضبط العرض",
+                    text = tr("إعادة ضبط العرض", "Reset view"),
                     onClick = { clearAllFilters() },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         } else {
+            val copyLabel = tr("حديث نبوي", "Prophetic Hadith")
+            val copiedMsg = tr("تم نسخ الحديث", "Hadith copied")
             when (state.hadithLayout) {
                 "grid" -> {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -460,8 +546,8 @@ fun HadithsScreen(
                                     compact = true,
                                     onOpen = { detailEntry = entry },
                                     onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
-                                    onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
-                                    onShare = { viewModel.shareText("حديث نبوي · ${entry.categoryTitle}", formatHadithShareText(entry)) },
+                                    onCopy = { viewModel.copyToClipboard(copyLabel, formatHadithShareText(entry), copiedMsg) },
+                                    onShare = { viewModel.shareText("$copyLabel · ${entry.displayCategory(isEn)}", formatHadithShareText(entry)) },
                                     onEdit = if (entry.isCustom) ({ editingHadith = entry.item }) else null,
                                     onDelete = if (entry.isCustom) ({ pendingDelete = entry.item }) else null
                                 )
@@ -494,8 +580,8 @@ fun HadithsScreen(
                                 featured = true,
                                 onOpen = { detailEntry = entry },
                                 onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
-                                onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
-                                onShare = { viewModel.shareText("حديث نبوي · ${entry.categoryTitle}", formatHadithShareText(entry)) },
+                                onCopy = { viewModel.copyToClipboard(copyLabel, formatHadithShareText(entry), copiedMsg) },
+                                onShare = { viewModel.shareText("$copyLabel · ${entry.displayCategory(isEn)}", formatHadithShareText(entry)) },
                                 onEdit = if (entry.isCustom) ({ editingHadith = entry.item }) else null,
                                 onDelete = if (entry.isCustom) ({ pendingDelete = entry.item }) else null
                             )
@@ -517,13 +603,14 @@ fun HadithsScreen(
                             ) {
                                 Icon(
                                     imageVector = IslamicIcons.ChevronRight,
-                                    contentDescription = "الحديث السابق",
-                                    tint = if (pagerState.currentPage > 0) colors.ink else colors.muted.copy(alpha = 0.35f)
+                                    contentDescription = tr("الحديث السابق", "Previous hadith"),
+                                    tint = if (pagerState.currentPage > 0) colors.ink else colors.muted.copy(alpha = 0.35f),
+                                    modifier = Modifier.graphicsLayer { scaleX = if (isEn) -1f else 1f }
                                 )
                             }
 
                             Text(
-                                text = "${ArabicFormatting.number(pagerState.currentPage + 1)} / ${ArabicFormatting.number(filtered.size)}",
+                                text = "${ArabicFormatting.number(pagerState.currentPage + 1, lang)} / ${ArabicFormatting.number(filtered.size, lang)}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.muted
                             )
@@ -538,8 +625,9 @@ fun HadithsScreen(
                             ) {
                                 Icon(
                                     imageVector = IslamicIcons.ChevronLeft,
-                                    contentDescription = "الحديث التالي",
-                                    tint = if (pagerState.currentPage < filtered.lastIndex) colors.ink else colors.muted.copy(alpha = 0.35f)
+                                    contentDescription = tr("الحديث التالي", "Next hadith"),
+                                    tint = if (pagerState.currentPage < filtered.lastIndex) colors.ink else colors.muted.copy(alpha = 0.35f),
+                                    modifier = Modifier.graphicsLayer { scaleX = if (isEn) -1f else 1f }
                                 )
                             }
                         }
@@ -561,8 +649,8 @@ fun HadithsScreen(
                                 compact = false,
                                 onOpen = { detailEntry = entry },
                                 onFavorite = { viewModel.toggleHadithFavorite(entry.item.id) },
-                                onCopy = { viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث") },
-                                onShare = { viewModel.shareText("حديث نبوي · ${entry.categoryTitle}", formatHadithShareText(entry)) },
+                                onCopy = { viewModel.copyToClipboard(copyLabel, formatHadithShareText(entry), copiedMsg) },
+                                onShare = { viewModel.shareText("$copyLabel · ${entry.displayCategory(isEn)}", formatHadithShareText(entry)) },
                                 onEdit = if (entry.isCustom) ({ editingHadith = entry.item }) else null,
                                 onDelete = if (entry.isCustom) ({ pendingDelete = entry.item }) else null
                             )
@@ -597,7 +685,7 @@ fun HadithsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "العرض والتصفية",
+                        text = tr("العرض والتصفية", "Display & Filters"),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.ink
                     )
@@ -606,34 +694,34 @@ fun HadithsScreen(
                             onClick = { clearAllFilters() },
                             modifier = Modifier.testTag("hadith_sheet_clear_filters")
                         ) {
-                            Text("مسح الكل", color = colors.gold)
+                            Text(tr("مسح الكل", "Clear all"), color = colors.gold)
                         }
                     }
                 }
 
                 // Layout selector
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("طريقة العرض", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    Text(tr("طريقة العرض", "Layout"), style = MaterialTheme.typography.labelMedium, color = colors.muted)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         WirdFilterChip(
-                            label = "قائمة",
+                            label = tr("قائمة", "List"),
                             selected = state.hadithLayout == "list",
                             testTag = "hadith_layout_list",
                             onClick = { viewModel.setHadithLayout("list") },
                             modifier = Modifier.weight(1f)
                         )
                         WirdFilterChip(
-                            label = "شبكة",
+                            label = tr("شبكة", "Grid"),
                             selected = state.hadithLayout == "grid",
                             testTag = "hadith_layout_grid",
                             onClick = { viewModel.setHadithLayout("grid") },
                             modifier = Modifier.weight(1f)
                         )
                         WirdFilterChip(
-                            label = "بطاقات",
+                            label = tr("بطاقات", "Cards"),
                             selected = state.hadithLayout == "stories",
                             testTag = "hadith_layout_stories",
                             onClick = { viewModel.setHadithLayout("stories") },
@@ -646,14 +734,14 @@ fun HadithsScreen(
 
                 // Origin
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("النطاق", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    Text(tr("النطاق", "Scope"), style = MaterialTheme.typography.labelMedium, color = colors.muted)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         HadithOriginFilter.entries.forEach { origin ->
                             WirdFilterChip(
-                                label = origin.label,
+                                label = origin.label(isEn),
                                 selected = originFilter == origin,
                                 onClick = { originFilter = origin }
                             )
@@ -661,35 +749,49 @@ fun HadithsScreen(
                     }
                 }
 
-                FilterGroupRow("التصنيف", listOf("الكل") + availableCategories, selectedCategory) {
-                    selectedCategory = it
-                }
+                val allOptionLabel = tr("الكل", "All")
+                FilterGroupRow(
+                    title = tr("التصنيف", "Category"),
+                    options = listOf("الكل") + availableCategories,
+                    selected = selectedCategory,
+                    labelFor = { if (it == "الكل") allOptionLabel else (categoryDisplayMap[it] ?: it) }
+                ) { selectedCategory = it }
+
                 if (availableGrades.isNotEmpty()) {
-                    FilterGroupRow("الدرجة", listOf("الكل") + availableGrades, selectedGrade) {
-                        selectedGrade = it
-                    }
+                    FilterGroupRow(
+                        title = tr("الدرجة", "Authenticity"),
+                        options = listOf("الكل") + availableGrades,
+                        selected = selectedGrade,
+                        labelFor = { if (it == "الكل") allOptionLabel else (gradeDisplayMap[it] ?: it) }
+                    ) { selectedGrade = it }
                 }
                 if (availableCollections.isNotEmpty()) {
-                    FilterGroupRow("المصدر", listOf("الكل") + availableCollections, selectedCollection) {
-                        selectedCollection = it
-                    }
+                    FilterGroupRow(
+                        title = tr("المصدر", "Collection"),
+                        options = listOf("الكل") + availableCollections,
+                        selected = selectedCollection,
+                        labelFor = { if (it == "الكل") allOptionLabel else (collectionDisplayMap[it] ?: it) }
+                    ) { selectedCollection = it }
                 }
                 if (availableNarrators.isNotEmpty()) {
-                    FilterGroupRow("الراوي", listOf("الكل") + availableNarrators, selectedNarrator) {
-                        selectedNarrator = it
-                    }
+                    FilterGroupRow(
+                        title = tr("الراوي", "Narrator"),
+                        options = listOf("الكل") + availableNarrators,
+                        selected = selectedNarrator,
+                        labelFor = { if (it == "الكل") allOptionLabel else (narratorDisplayMap[it] ?: it) }
+                    ) { selectedNarrator = it }
                 }
 
                 // Sort
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("الترتيب", style = MaterialTheme.typography.labelMedium, color = colors.muted)
+                    Text(tr("الترتيب", "Sort by"), style = MaterialTheme.typography.labelMedium, color = colors.muted)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         HadithSortMode.entries.forEach { mode ->
                             WirdFilterChip(
-                                label = mode.label,
+                                label = mode.label(isEn),
                                 selected = sortMode == mode,
                                 onClick = { sortMode = mode }
                             )
@@ -698,7 +800,8 @@ fun HadithsScreen(
                 }
 
                 WirdAccentButton(
-                    text = "عرض ${ArabicFormatting.number(filtered.size)} حديث",
+                    text = if (isEn) "Show ${ArabicFormatting.number(filtered.size, lang)} hadiths"
+                    else "عرض ${ArabicFormatting.number(filtered.size, lang)} حديث",
                     onClick = { showFilterSheet = false },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -740,10 +843,12 @@ fun HadithsScreen(
         val h = entry.item
         val isFav = h.id in favoriteIds
         val sourceLines = h.sources.joinToString("\n") {
-            listOf(it.collection, it.number.takeIf { n -> n.isNotBlank() }?.let { n -> "رقم $n" }.orEmpty())
-                .filter { s -> s.isNotBlank() }
-                .joinToString(" · ")
+            val coll = entry.displaySourceCollection(isEn, it.collection, it.collectionEn)
+            val num = it.number.takeIf { n -> n.isNotBlank() }?.let { n -> if (isEn) "#$n" else "رقم $n" }.orEmpty()
+            listOf(coll, num).filter { s -> s.isNotBlank() }.joinToString(" · ")
         }
+        val narratorDisp = entry.displayNarrator(isEn)
+        val gradeDisp = entry.displayGrade(isEn)
         Dialog(onDismissRequest = { detailEntry = null }) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -768,13 +873,13 @@ fun HadithsScreen(
                         ) {
                             IslamicStarMedallion(size = 12.dp, color = colors.gold, filled = true)
                             Text(
-                                text = entry.categoryTitle,
+                                text = entry.displayCategory(isEn),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.gold
                             )
                         }
                         IconButton(onClick = { detailEntry = null }) {
-                            Icon(IslamicIcons.Close, contentDescription = "إغلاق", tint = colors.muted)
+                            Icon(IslamicIcons.Close, contentDescription = tr("إغلاق", "Close"), tint = colors.muted)
                         }
                     }
 
@@ -784,20 +889,27 @@ fun HadithsScreen(
                         style = MaterialTheme.typography.headlineMedium.copy(lineHeight = 40.sp),
                         color = colors.ink
                     )
+                    if (isEn && h.textEn.isNotBlank()) {
+                        Text(
+                            text = h.textEn,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp, fontStyle = FontStyle.Italic),
+                            color = colors.ink.copy(alpha = 0.88f)
+                        )
+                    }
 
                     IslamicDivider()
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (h.narrator.isNotBlank()) {
+                        if (narratorDisp.isNotBlank()) {
                             Text(
-                                text = "الراوي: ${h.narrator}",
+                                text = if (isEn) "Narrator: $narratorDisp" else "الراوي: $narratorDisp",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = if (colors.isDark) colors.accent else colors.accentDeep
                             )
                         }
-                        if (h.grade.isNotBlank()) {
+                        if (gradeDisp.isNotBlank()) {
                             Text(
-                                text = "الدرجة: ${h.grade}",
+                                text = if (isEn) "Grade: $gradeDisp" else "الدرجة: $gradeDisp",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.gold
                             )
@@ -811,31 +923,33 @@ fun HadithsScreen(
                         }
                     }
 
+                    val hadithLabel = tr("حديث نبوي", "Prophetic Hadith")
+                    val hadithCopiedMsg = tr("تم نسخ الحديث", "Hadith copied")
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         WirdAccentButton(
-                            text = "نسخ",
+                            text = tr("نسخ", "Copy"),
                             icon = IslamicIcons.Copy,
                             onClick = {
-                                viewModel.copyToClipboard("حديث نبوي", formatHadithShareText(entry), "تم نسخ الحديث")
+                                viewModel.copyToClipboard(hadithLabel, formatHadithShareText(entry), hadithCopiedMsg)
                             },
                             modifier = Modifier.weight(1f)
                         )
                         WirdSoftButton(
-                            text = "مشاركة",
+                            text = tr("مشاركة", "Share"),
                             icon = IslamicIcons.ShareArch,
                             onClick = {
-                                viewModel.shareText("حديث نبوي", formatHadithShareText(entry))
+                                viewModel.shareText(hadithLabel, formatHadithShareText(entry))
                             },
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { viewModel.toggleHadithFavorite(h.id) }) {
                             Icon(
                                 imageVector = if (isFav) IslamicIcons.HeartFilled else IslamicIcons.Heart,
-                                contentDescription = if (isFav) "إزالة من المفضلة" else "حفظ في المفضلة",
+                                contentDescription = if (isFav) tr("إزالة من المفضلة", "Remove from favorites") else tr("حفظ في المفضلة", "Save to favorites"),
                                 tint = if (isFav) colors.danger else colors.muted
                             )
                         }
@@ -847,7 +961,7 @@ fun HadithsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             WirdSoftButton(
-                                text = "تعديل",
+                                text = tr("تعديل", "Edit"),
                                 icon = IslamicIcons.QalamScroll,
                                 gold = true,
                                 onClick = {
@@ -857,7 +971,7 @@ fun HadithsScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             WirdSoftButton(
-                                text = "حذف",
+                                text = tr("حذف", "Delete"),
                                 icon = IslamicIcons.Trash,
                                 danger = true,
                                 onClick = {
@@ -876,8 +990,8 @@ fun HadithsScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("حذف الحديث المضاف؟") },
-            text = { Text("سيتم حذف هذا الحديث نهائياً من جهازك.") },
+            title = { Text(tr("حذف الحديث المضاف؟", "Delete added hadith?")) },
+            text = { Text(tr("سيتم حذف هذا الحديث نهائياً من جهازك.", "This hadith will be permanently removed from your device.")) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -885,11 +999,11 @@ fun HadithsScreen(
                         pendingDelete = null
                     }
                 ) {
-                    Text("حذف", color = colors.danger)
+                    Text(tr("حذف", "Delete"), color = colors.danger)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("إلغاء") }
+                TextButton(onClick = { pendingDelete = null }) { Text(tr("إلغاء", "Cancel")) }
             }
         )
     }
@@ -946,6 +1060,7 @@ private fun FilterGroupRow(
     title: String,
     options: List<String>,
     selected: String,
+    labelFor: (String) -> String = { it },
     onSelect: (String) -> Unit
 ) {
     val colors = LocalWirdColors.current
@@ -959,7 +1074,7 @@ private fun FilterGroupRow(
         ) {
             options.forEach { option ->
                 WirdFilterChip(
-                    label = option,
+                    label = labelFor(option),
                     selected = selected == option,
                     onClick = { onSelect(option) }
                 )
@@ -982,6 +1097,7 @@ private fun SereneHadithCard(
     onDelete: (() -> Unit)? = null
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
     val item = entry.item
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -992,14 +1108,17 @@ private fun SereneHadithCard(
         colors.line.copy(alpha = 0.55f)
     }
 
-    val footerMeta = remember(item.narrator, item.grade, item.sources, compact) {
+    val footerMeta = remember(item.narrator, item.narratorEn, item.grade, item.gradeEn, item.sources, compact, isEn) {
+        val narr = entry.displayNarrator(isEn)
+        val grade = entry.displayGrade(isEn)
         if (compact) {
-            item.narrator.ifBlank { item.grade }
+            narr.ifBlank { grade }
         } else {
             val primarySource = item.sources.firstOrNull()?.let { s ->
-                listOf(s.collection, s.number).filter { it.isNotBlank() }.joinToString(" ")
+                val coll = entry.displaySourceCollection(isEn, s.collection, s.collectionEn)
+                listOf(coll, s.number).filter { it.isNotBlank() }.joinToString(" ")
             }.orEmpty()
-            listOf(item.narrator, item.grade.ifBlank { primarySource })
+            listOf(narr, grade.ifBlank { primarySource })
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
         }
@@ -1043,7 +1162,7 @@ private fun SereneHadithCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = entry.categoryTitle,
+                    text = entry.displayCategory(isEn),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.gold,
                     maxLines = 1,
@@ -1052,31 +1171,16 @@ private fun SereneHadithCard(
                 )
                 if (entry.isCustom && !compact) {
                     Text(
-                        text = "مضاف",
+                        text = tr("مضاف", "Added"),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (colors.isDark) colors.accent else colors.accentDeep
                     )
                 }
             }
 
-            // Editorial Amiri Hadith text
-            Text(
-                text = item.text,
-                fontFamily = AmiriFontFamily,
-                style = when {
-                    featured -> MaterialTheme.typography.headlineMedium.copy(
-                        lineHeight = 44.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    compact -> MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
-                    else -> MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Normal,
-                        lineHeight = 33.sp
-                    )
-                },
-                color = colors.ink,
-                maxLines = if (compact) 5 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
+            // Editorial Amiri Hadith text (+ Sahih English translation when English is active)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(if (featured) 12.dp else 8.dp),
                 modifier = if (featured) {
                     Modifier
                         .fillMaxWidth()
@@ -1084,7 +1188,51 @@ private fun SereneHadithCard(
                 } else {
                     Modifier.fillMaxWidth()
                 }
-            )
+            ) {
+                Text(
+                    text = item.text,
+                    fontFamily = AmiriFontFamily,
+                    style = when {
+                        featured -> MaterialTheme.typography.headlineMedium.copy(
+                            lineHeight = 44.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        compact -> MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp)
+                        else -> MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Normal,
+                            lineHeight = 33.sp
+                        )
+                    },
+                    color = colors.ink,
+                    maxLines = if (compact) (if (isEn && item.textEn.isNotBlank()) 3 else 5) else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isEn && item.textEn.isNotBlank()) {
+                    Text(
+                        text = item.textEn,
+                        style = when {
+                            featured -> MaterialTheme.typography.bodyLarge.copy(
+                                lineHeight = 25.sp,
+                                fontStyle = FontStyle.Italic,
+                                textAlign = TextAlign.Center
+                            )
+                            compact -> MaterialTheme.typography.bodySmall.copy(
+                                lineHeight = 17.sp,
+                                fontStyle = FontStyle.Italic
+                            )
+                            else -> MaterialTheme.typography.bodyMedium.copy(
+                                lineHeight = 22.sp,
+                                fontStyle = FontStyle.Italic
+                            )
+                        },
+                        color = colors.ink.copy(alpha = 0.85f),
+                        maxLines = if (compact) 3 else Int.MAX_VALUE,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
             // Calm single-line footer: narrator/grade + at most 2 quiet icons
             Row(
@@ -1107,7 +1255,7 @@ private fun SereneHadithCard(
                     IconButton(onClick = onFavorite) {
                         Icon(
                             imageVector = if (isFavorite) IslamicIcons.HeartFilled else IslamicIcons.Heart,
-                            contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة إلى المفضلة",
+                            contentDescription = if (isFavorite) tr("إزالة من المفضلة", "Remove from favorites") else tr("إضافة إلى المفضلة", "Add to favorites"),
                             tint = if (isFavorite) colors.danger else colors.muted.copy(alpha = 0.8f),
                             modifier = Modifier.size(19.dp)
                         )
@@ -1118,7 +1266,7 @@ private fun SereneHadithCard(
                             IconButton(onClick = { menuExpanded = true }) {
                                 Icon(
                                     imageVector = IslamicIcons.MoreVert,
-                                    contentDescription = "خيارات الحديث",
+                                    contentDescription = tr("خيارات الحديث", "Hadith options"),
                                     tint = colors.muted.copy(alpha = 0.8f),
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -1129,7 +1277,7 @@ private fun SereneHadithCard(
                                 containerColor = colors.dialogBg
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("نسخ", color = colors.ink) },
+                                    text = { Text(tr("نسخ", "Copy"), color = colors.ink) },
                                     leadingIcon = {
                                         Icon(IslamicIcons.Copy, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
                                     },
@@ -1139,7 +1287,7 @@ private fun SereneHadithCard(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("مشاركة", color = colors.ink) },
+                                    text = { Text(tr("مشاركة", "Share"), color = colors.ink) },
                                     leadingIcon = {
                                         Icon(IslamicIcons.ShareArch, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
                                     },
@@ -1149,7 +1297,7 @@ private fun SereneHadithCard(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("عرض التفاصيل", color = colors.ink) },
+                                    text = { Text(tr("عرض التفاصيل", "View details"), color = colors.ink) },
                                     leadingIcon = {
                                         Icon(IslamicIcons.MushafStand, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
                                     },
@@ -1160,7 +1308,7 @@ private fun SereneHadithCard(
                                 )
                                 if (onEdit != null) {
                                     DropdownMenuItem(
-                                        text = { Text("تعديل", color = colors.gold) },
+                                        text = { Text(tr("تعديل", "Edit"), color = colors.gold) },
                                         leadingIcon = {
                                             Icon(IslamicIcons.QalamScroll, contentDescription = null, tint = colors.gold, modifier = Modifier.size(18.dp))
                                         },
@@ -1172,7 +1320,7 @@ private fun SereneHadithCard(
                                 }
                                 if (onDelete != null) {
                                     DropdownMenuItem(
-                                        text = { Text("حذف", color = colors.danger) },
+                                        text = { Text(tr("حذف", "Delete"), color = colors.danger) },
                                         leadingIcon = {
                                             Icon(IslamicIcons.Trash, contentDescription = null, tint = colors.danger, modifier = Modifier.size(18.dp))
                                         },
@@ -1251,6 +1399,7 @@ private fun HadithEditDialog(
     onDismiss: () -> Unit
 ) {
     val colors = LocalWirdColors.current
+    val isEn = isEnglish()
     var text by remember(initial) { mutableStateOf(initial?.text.orEmpty()) }
     var narrator by remember(initial) { mutableStateOf(initial?.narrator.orEmpty()) }
     var category by remember(initial) {
@@ -1280,20 +1429,20 @@ private fun HadithEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (initial == null) "إضافة حديث نبوي" else "تعديل الحديث",
+                    text = if (initial == null) tr("إضافة حديث نبوي", "Add Prophetic Hadith") else tr("تعديل الحديث", "Edit Hadith"),
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.ink
                 )
                 WirdTextField(
                     value = text,
                     onValueChange = { text = it; errorMsg = null },
-                    label = "نص الحديث",
+                    label = tr("نص الحديث", "Hadith text"),
                     singleLine = false,
                     minLines = 3,
                     testTag = "hadith_text_input"
                 )
-                WirdTextField(value = narrator, onValueChange = { narrator = it }, label = "الراوي")
-                WirdTextField(value = category, onValueChange = { category = it }, label = "التصنيف")
+                WirdTextField(value = narrator, onValueChange = { narrator = it }, label = tr("الراوي", "Narrator"))
+                WirdTextField(value = category, onValueChange = { category = it }, label = tr("التصنيف", "Category"))
                 if (suggestedCategories.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1307,11 +1456,11 @@ private fun HadithEditDialog(
                 WirdTextField(
                     value = sources,
                     onValueChange = { sources = it },
-                    label = "المصادر (مثال: صحيح البخاري - 1)",
+                    label = tr("المصادر (مثال: صحيح البخاري - 1)", "Sources (e.g. Sahih al-Bukhari - 1)"),
                     singleLine = false,
                     minLines = 2
                 )
-                WirdTextField(value = grade, onValueChange = { grade = it }, label = "الدرجة")
+                WirdTextField(value = grade, onValueChange = { grade = it }, label = tr("الدرجة", "Grade"))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1326,20 +1475,20 @@ private fun HadithEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     WirdAccentButton(
-                        text = if (initial == null) "حفظ الحديث" else "تحديث الحديث",
+                        text = if (initial == null) tr("حفظ الحديث", "Save Hadith") else tr("تحديث الحديث", "Update Hadith"),
                         onClick = {
                             if (text.isBlank()) {
-                                errorMsg = "أدخل نص الحديث أولاً"
+                                errorMsg = if (isEn) "Enter the hadith text first" else "أدخل نص الحديث أولاً"
                             } else {
                                 val ok = onSave(text, narrator, category, sources, grade)
-                                if (!ok) errorMsg = "هذا الحديث موجود مسبقاً أو تعذّر حفظه"
+                                if (!ok) errorMsg = if (isEn) "This hadith already exists or could not be saved" else "هذا الحديث موجود مسبقاً أو تعذّر حفظه"
                             }
                         },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("hadith_save_button")
                     )
-                    WirdSoftButton(text = "إلغاء", onClick = onDismiss)
+                    WirdSoftButton(text = tr("إلغاء", "Cancel"), onClick = onDismiss)
                 }
             }
         }

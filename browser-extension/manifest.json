@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "وِرد — Wird",
+  "short_name": "وِرد",
+  "version": "1.0.0",
+  "description": "رفيق يومي للذكر والدعاء والتأمل والعبادات اليومية — يعمل محلياً 100% دون إنترنت | Daily offline companion for dhikr, duas, and reflection.",
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "32": "assets/icons/icon32.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "وِرد — Wird",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "32": "assets/icons/icon32.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "popup.html?mode=panel"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "notifications",
+    "contextMenus",
+    "sidePanel"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  },
+  "options_ui": {
+    "page": "popup.html?mode=full#settings",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+W"
+      },
+      "description": "Open Wird — فتح وِرد"
+    }
+  }
+}
